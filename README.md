@@ -1,201 +1,259 @@
-# Manufacturing Control State Clustering — Semester Data Mining Project
+# Clustering of Simulated Manufacturing Control Data — Semester Data Mining Project
 
-## 1. Project Overview
+University semester project for the **Knowledge Discovery / Data Mining** course (OZ, 2026).
+The work follows the **CRISP-DM** methodology and uses the data of Kaggle's
+[Tabular Playground Series — July 2022](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022).
 
-This repository contains a university semester project for the **Knowledge Discovery / Data Mining** course (OZ, 2026). The project follows the **CRISP-DM** methodology and uses the dataset from Kaggle's [Tabular Playground Series — July 2022](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022).
+The Kaggle task is an **unsupervised clustering problem**: every row belongs to an unknown group, the number of
+groups is not given, and no labels are provided. This project looks for meaningful groups of observations, compares
+several clustering algorithms, selects and interprets a final model, and adds a **predictive part** that classifies
+the found clusters.
 
-The Kaggle challenge is an **unsupervised clustering problem**: observations belong to unknown groups, but their true cluster labels and the number of clusters are not provided. The objective is to identify meaningful groups of observations using numerical features, compare clustering approaches, and interpret their results.
+**Tools:** RapidMiner Studio (data understanding and preparation) and Python / scikit-learn (derived attributes, all
+clustering models, classification and their evaluation). All processes and source code are included in this repository.
 
-**Primary environment:** RapidMiner Studio. Python may be used for additional analyses, visualizations, or experiments when necessary. All processes and source files used in the final work must be submitted.
+---
 
-**Project status:** Data-understanding and preparation processes plus six recorded K-Means results (`k = 2, 3, 4, 5, 8, 12`) are available under `RapidMiner/`. The smallest recorded Davies–Bouldin index is **3.923 at k = 12**; this is a provisional result, not a validated optimal number of clusters. Stability analysis, further tuning, and comparison with other methods remain pending. See the [results review](RapidMiner/analysis.md) and [experiment table](RapidMiner/kmeans_metrics.csv).
+## 1. Project status
 
-**K-Means experiment settings:** `local_random_seed = 1234`, `max_optimization_steps = 300`, and `max_runs = 10`.
+| Area                                                                      | Status                                                                  |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Data understanding (statistics, histograms, boxplots, correlations)       | Done (RapidMiner)                                                       |
+| Data preparation (id role, Z-transformation, export of standardized data) | Done (RapidMiner)                                                       |
+| Derived attributes (total, shares, concentration, dominant count, norm)   | Done (`notebooks/derived_features.ipynb`)                               |
+| Feature relevance (14 informative features out of 29)                     | Done (GMM component means, K-Means centroids, η² on the final clusters) |
+| K-Means                                                                   | Done (Python)                                                           |
+| Gaussian Mixture Model (GMM)                                              | Done (Python)                                                           |
+| Bayesian GMM with Yeo–Johnson transformation (BGMM)                       | Done (Python)                                                           |
+| Hierarchical clustering (Ward)                                            | Done (Python, 10,000-row sample)                                        |
+| Common evaluation, stability, agreement between methods (k = 8)           | Done (`notebooks/evaluation.ipynb`)                                     |
+| Final model selection (k = 7) and interpretation of the clusters          | Done (`notebooks/final_model.ipynb`)                                    |
+| Classification of the found clusters (predictive part, section 4)         | Done (`notebooks/classification.ipynb`)                                 |
+| External check of the clustering (Kaggle Adjusted Rand Index)             | **Open** (optional; `submission.csv` is prepared)                       |
+| Written report (CRISP-DM document)                                        | **Open**                                                                |
+| Clean-up of leftover remarks in the older notebooks (section 8)           | **Open**                                                                |
+
+Detailed numbers and interpretation: [RapidMiner/analysis.md](RapidMiner/analysis.md).
+
+---
 
 ## 2. Dataset
 
-**Source:** [Kaggle competition data](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022/data)  
-**Input file:** `data.csv`  
-**Verified dataset shape:** 98,000 rows × 30 columns
+**Source:** [Kaggle competition data](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022/data)
+**Input file:** `data.csv` — **98,000 rows × 30 columns** (verified)
 
-| Attribute(s) | Description | Role |
-| --- | --- | --- |
-| `id` | Unique observation identifier (0–97,999) | Identifier; not a model feature |
-| `f_00`–`f_06` | Seven continuous numerical features | Input features |
-| `f_07`–`f_13` | Seven integer-valued, discrete numerical features | Input features |
-| `f_14`–`f_21` | Eight continuous numerical features | Input features |
-| `f_22`–`f_28` | Seven additional continuous numerical features | Input features |
+| Attribute(s)  | Description                                                        | Role                            |
+| ------------- | ------------------------------------------------------------------ | ------------------------------- |
+| `id`          | Unique identifier (0–97,999)                                       | Identifier, not a model feature |
+| `f_00`–`f_06` | 7 continuous features (mean ≈ 0, std ≈ 1)                          | Input                           |
+| `f_07`–`f_13` | 7 integer-valued features (values 0–44, std 3.7–5.9, right-skewed) | Input                           |
+| `f_14`–`f_21` | 8 continuous features (mean ≈ 0, std ≈ 1)                          | Input                           |
+| `f_22`–`f_28` | 7 continuous features (std 1.3–1.6)                                | Input                           |
 
-There are **29 input features**, **no missing values** in the supplied `data.csv`, and **no ground-truth target/cluster column**. The feature names are anonymized: their physical meaning and units are not documented. Do not present any feature as a real temperature, pressure, cost, or machine measurement without evidence.
+Verified properties: no missing values, no duplicated rows, unique ids, no target column.
+The feature names are anonymized, so no feature is interpreted as a real physical quantity.
 
-Initial inspection also found:
+**Main finding of the data analysis:** only 14 features carry cluster structure — `f_07`–`f_13` and `f_22`–`f_28`.
+The other 15 features (`f_00`–`f_06`, `f_14`–`f_21`) add distance without adding structure. Clustering on the 14
+features roughly doubles the Silhouette score compared with all 29 features (K-Means, k = 8: 0.075 vs 0.033). After
+the final model was fitted, the share of variance explained by the cluster membership (η²) confirmed this: the 14
+features have η² between 0.006 and 0.59, the other 15 at most 0.0001.
 
-- `f_00`–`f_06` and `f_14`–`f_21` have means close to 0 and standard deviations close to 1.
-- The integer features `f_07`–`f_13` have different scales and distributions.
-- Some later continuous features (`f_22`–`f_28`) have greater variability and potentially different underlying structure.
-- The strongest observed pairwise Pearson correlation was between `f_08` and `f_09`, approximately **−0.361**. No feature should be removed solely on this preliminary finding.
+---
 
-These are **observed properties of this file**, not proof of particular manufacturing states or an optimal clustering solution.
+## 3. Problem definition (CRISP-DM: Business Understanding)
 
-## 3. Problem Definition and Goals
+**Scenario (hypothetical).** The data are treated as simulated measurements of a manufacturing process. Grouping
+the observations into similar operating states could support monitoring, the investigation of unusual states and
+targeted diagnostics. Because the data are synthetic and anonymized, every operational interpretation is only
+illustrative.
 
-### Business / scientific context
+**Data mining (KDD) goal**
 
-The project uses the hypothetical scenario of analyzing **simulated manufacturing control data** to distinguish operating states with different numerical patterns. A successful grouping could support monitoring, investigation of unusual states, or targeted diagnostics in a real system. Because the dataset is synthetic and anonymized, any operational interpretation remains illustrative.
+1. Explore the structure, distributions and relationships of the 29 features.
+2. Prepare consistent input data for distance-based and probabilistic methods and derive new attributes.
+3. Discover candidate clusters without labels, compare several algorithms and choose a final model.
+4. Describe and visualize the clusters and assess how stable they are.
+5. Build a classifier that assigns new observations to the found clusters.
+6. Describe how the workflow could be deployed and what additional domain knowledge it would require.
 
-### Data Mining goal
+**Inputs and output.** Input: the numeric features (`f_00`–`f_28`, in the final models the 14 informative ones).
+Output of the clustering: a cluster assignment for every row (for GMM/BGMM also membership probabilities). Target of
+the predictive part: the cluster label of the final model.
 
-1. Explore the structure, distributions, and relationships of the 29 features.
-2. Prepare consistent input data for distance-based and probabilistic methods.
-3. Discover candidate clusters without using known labels.
-4. Compare multiple algorithms and parameter configurations.
-5. Describe and visualize the discovered groups and assess their stability.
-6. Explain how an organization *might* use such a workflow and what additional domain evidence would be needed.
+**Economic indicators.** Time spent on manual review of observations, number of cases that need manual
+investigation, cost of false alarms and of missed unusual states. **No real monetary saving can be calculated from
+this dataset.** The indicators are given as formulas with hypothetical assumptions. The coverage-vs-accuracy table
+of the classifier (section 5) supplies the numbers: with a confidence threshold of 0.6, 87.0 % of the observations are
+handled automatically and 13.0 % go to manual review, so `saving = (cases handled automatically) × (cost of one
+manual review)`; the cost is an assumption.
 
-### Potential business indicators
+---
 
-Possible measures include time spent reviewing observations, the number of cases requiring manual investigation, and the cost of false alarms or missed anomalous states. **No actual monetary savings can be calculated from this dataset alone.** Economic benefits may be described with transparent hypothetical assumptions or formulas, not as measured results.
+## 4. Assignment requirements and how they are handled
 
-## 4. Academic Requirements
+The lecturer's assignment has three cumulative levels (10 / 15 / 20 points).
 
-The semester assignment specifies three cumulative levels:
+| Level | Points | Required work                                                                                                                                                                                                        |
+| ----: | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|     1 |     10 | CRISP-DM; business goal and KDD goal; data understanding and preparation; at least two classification/prediction methods with comparison; evaluation (accuracy, confusion matrix, sensitivity, specificity, ROC/AUC) |
+|     2 |     15 | Level 1 + one more classification/prediction method + parameter optimization                                                                                                                                         |
+|     3 |     20 | Level 2 + at least two descriptive methods + visualization and interpretation                                                                                                                                        |
 
-| Level | Maximum points | Required work |
-| --- | ---: | --- |
-| 1 | 10 | Complete CRISP-DM workflow; data analysis and preparation; at least two predictive/classification methods; compare and evaluate models |
-| 2 | 15 | Level 1 plus an additional predictive method and hyperparameter optimization |
-| 3 | 20 | Level 2 plus at least two descriptive methods, visualization, and interpretation |
+**Descriptive part (level 3).** Covered by four clustering methods: K-Means, GMM, BGMM and Hierarchical clustering,
+with visualization (PCA, LDA, cluster profiles, heatmaps) and interpretation (`final_model.ipynb`).
 
-**Important rubric mismatch:** The lecturer's generic requirements mention supervised classification/regression and metrics such as accuracy, confusion matrix, sensitivity, specificity, and ROC/AUC. The assigned Kaggle dataset is **unlabeled and designed for unsupervised clustering**. These supervised metrics cannot be calculated against genuine class labels from `data.csv`.
+**Predictive part (levels 1–2).** The dataset has **no ground-truth target**, so accuracy, sensitivity, specificity
+and ROC/AUC cannot be calculated against real labels. Instead, five classifiers (Decision Tree, k-NN, Random Forest,
+Logistic Regression, QDA) predict the **cluster labels of the final model** (`classification.ipynb`), with a
+stratified 70/30 split, grid search with cross-validation on the training set, confusion matrices, sensitivity,
+specificity and ROC/AUC on the training and the test set. The report must state clearly that this measures how well
+the cluster assignment can be **reproduced and described by a model**, and not the correctness of the clusters with
+respect to any true labels. This interpretation of the predictive requirement should be confirmed with the lecturer.
 
-**Action required:** Confirm with the lecturer whether the predictive-model requirements can be replaced or adapted to unsupervised clustering. Until confirmed, **do not assume that three clustering algorithms automatically satisfy the supervised-model requirements**. Do not invent a target column or report pseudo-label accuracy as ground-truth accuracy.
+**Derived attributes** (required by the assignment): `derived_features.ipynb`, see section 5.
 
-## 5. Methodology: CRISP-DM
+---
 
-### Phase 1 — Business Understanding
+## 5. Methodology
 
-- Define the analytical problem, scientific/business motivation, and expected outputs.
-- Identify the input attributes (`f_00`–`f_28`) and intended output (a cluster assignment for each row).
-- Define success criteria using appropriate unsupervised metrics and interpretable results.
-- Explain any hypothetical business impact and limitations.
+### Data preparation (RapidMiner and Python)
 
-### Phase 2 — Data Understanding
+- `id` gets the special **id** role and is excluded from the models.
+- All 29 features are standardized with **Z-transformation** (`data_standartized.csv`).
+- Outliers are **not removed**: 1,226 rows have at least one feature beyond 4 standard deviations, mostly in the
+  integer features `f_09` and `f_12`, and rare states may be of interest.
+- Feature selection is based on evidence from the models (component means of a diagonal GMM and the spread of
+  K-Means centroids), not on correlations: the strongest pairwise Pearson correlation is only −0.36 (`f_08`/`f_09`).
+- BGMM and the final model additionally apply a **Yeo–Johnson power transformation** to the 14 informative features,
+  because `f_07`–`f_13` are right-skewed (skewness 0.44–1.18 before, at most 0.075 after).
+- **Derived attributes** (`derived_features.ipynb`, exported to `data_derived.csv`): the total of the seven counts
+  `int_sum = f_07 + … + f_13`, the shares `share_f_07 … share_f_13 = f_i / int_sum`, the concentration
+  `int_max_share` (largest share), the dominant count `dominant_int` (index of the largest of `f_07`–`f_13`) and the
+  norm of the continuous block `cont_norm = sqrt(f_22² + … + f_28²)`. Main finding: the total `int_sum` is about 50
+  in every cluster (η² = 0.0003, variance/mean 1.003), so the clusters are different **compositions of a roughly
+  constant total**, not different levels. The shares describe the clusters slightly better than the raw counts, but
+  adding the derived attributes to the models did not improve them, so **the final model keeps the original 14
+  features**; the derived attributes are used to describe and interpret the clusters.
 
-- Import `data.csv` into RapidMiner with **comma** as the delimiter, **dot** as the decimal separator, and the first row as column names.
-- Confirm row count, types, duplicates, missing values, unique values, and descriptive statistics.
-- Use histograms and boxplots to examine the distributions of continuous and integer-valued features.
-- Calculate a Pearson correlation matrix; consider non-linear dependence where appropriate.
-- Document observations and include visual evidence in the report.
+### Models (Python)
 
-### Phase 3 — Data Preparation
+| Method          | Notebook               | Main settings                                                                                                                                                                                         |
+| --------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| K-Means         | `kMeans.ipynb`         | k = 2…15, `n_init = 10`, `max_iter = 300`, seed 42; 29 vs 14 features; final variants k = 12 (29 features) and k = 8 (14 features)                                                                    |
+| GMM             | `gmm.ipynb`            | k = 2…12 × covariance type (full, tied, diag, spherical), `n_init = 3`, `reg_covar = 1e-6`; selection by BIC on a 10,000-row sample; model refitted on all rows (k = 8, full)                         |
+| BGMM            | `bgmm.ipynb`           | Yeo–Johnson on 14 features, 8 components, full covariance, Dirichlet-process prior (concentration 0.01), `n_init = 3`, `max_iter = 300`                                                               |
+| Hierarchical    | `hierarchical.ipynb`   | Ward linkage and Euclidean distance on a 10,000-row sample; four linkages compared on a dendrogram; k = 2…12                                                                                          |
+| **Final model** | `final_model.ipynb`    | **GMM, full covariance, k = 7**, Yeo–Johnson on the 14 informative features, all rows, `n_init = 5`; k chosen from BIC, held-out likelihood, ICL, seed stability and a Dirichlet-process check        |
+| Classification  | `classification.ipynb` | Decision Tree, k-NN, Random Forest, Logistic Regression, QDA predict the final cluster labels; grid search with 5-fold (3-fold on a 20,000-row subsample for k-NN and Random Forest) cross-validation |
 
-- Assign the `id` attribute the special **id** role in RapidMiner and exclude it from model features.
-- Check for missing or invalid values (none detected in the initial file inspection).
-- Identify possible outliers; **do not remove them automatically**, because rare operating states may be important.
-- Compare appropriate scaling strategies (e.g., **z-score standardization** and, if justified, robust scaling). Integer-valued attributes require consideration because their ranges differ from those of continuous features.
-- Investigate redundant features and feature selection using evidence from EDA and model comparison; avoid arbitrary removal.
-- Optionally use **PCA** for exploration, dimensionality reduction, and visualization. PCA by itself is not a clustering algorithm.
-- Keep preprocessing consistent across model comparisons and document every transformation.
+### Evaluation
 
-### Phase 4 — Modeling
+There are no true labels, so the quality of the clusterings is measured with **internal** criteria and **stability**:
+Silhouette (higher is better), Davies–Bouldin (lower), Calinski–Harabasz (higher), inertia / BIC / ICL / held-out
+likelihood, a random-label baseline, stability across random seeds (ARI between runs) and agreement between
+algorithms (ARI). In `evaluation.ipynb` all models are compared on **one common sample (10,000 rows)** and **one
+common feature space (the 14 informative features)**; models with different k are not ranked against each other.
+The classification is evaluated on a stratified 30 % test set that is used once.
 
-Proposed methods (subject to instructor approval and practical performance):
+### Headline results (details in [RapidMiner/analysis.md](RapidMiner/analysis.md))
 
-| Method | Purpose | Parameters / experiments |
-| --- | --- | --- |
-| **K-Means** | Baseline partition-based clustering | Number of clusters `k`, initialization, random seed, restarts |
-| **Gaussian Mixture Model (GMM)** | Probabilistic clustering | Number of components, covariance type, initialization, regularization |
-| **DBSCAN** | Density-based clustering and noise detection | `eps`, `min_samples`, distance metric |
-| **Hierarchical Clustering** | Additional descriptive analysis of cluster structure | Linkage method, distance metric, sample size |
+**Equal-k comparison** (k = 8, 14 informative features, 10,000 common rows):
 
-Start with a **reproducible baseline**, then systematically tune parameters and compare alternatives. K-Means and GMM are priority methods; DBSCAN is a complementary approach. Hierarchical methods may need a representative subset because computing a full hierarchy for 98,000 observations is computationally expensive.
+| Model                       | Silhouette | Davies–Bouldin | Calinski–Harabasz |
+| --------------------------- | ---------: | -------------: | ----------------: |
+| K-Means                     |     0.0751 |          2.520 |             535.3 |
+| GMM (full covariance)       |     0.0368 |          3.279 |             386.5 |
+| BGMM + power transformation |     0.0308 |          3.508 |             344.0 |
+| Hierarchical (Ward)         |     0.0220 |          3.227 |             330.6 |
+| Random labels (baseline)    |    −0.0077 |           65.8 |               1.0 |
 
-**Potential descriptive analyses:** cluster profiles (feature means/medians), cluster-size distributions, feature differences between groups, unusual or low-density observations, and interpretable rules where meaningful. For the full-credit descriptive requirement, identify **at least two actual descriptive modeling methods**; charts and PCA alone should not be counted as two models.
+All real algorithms are far better than random labels, but every Silhouette is below 0.08: **the clusters overlap
+strongly and are not clearly separated**. K-Means scores best on these metrics partly because they favour compact,
+spherical clusters, which is what K-Means optimizes; this does not prove that it describes the data best.
+Different algorithms find only partly similar partitions (ARI between methods 0.02–0.62).
 
-### Phase 5 — Evaluation
+**Final model (k = 7).** The BIC and the held-out likelihood have no minimum, but the gain per added cluster drops
+at k = 7 (BIC gain 9,400 → **3,900** → 2,000 for k = 6, 7, 8); the ICL is lowest at k = 7 among k = 6–8; the seed-to-seed
+ARI is 0.99 / **0.90** / 0.70 for k = 6 / 7 / 8, so k = 8 is not reproducible. k = 7 is therefore a justified working
+choice, not a proven number of clusters. Final model: sizes 11.8–16.7 %, Silhouette 0.035, Davies–Bouldin 3.60;
+17.0 % of the rows have a maximum posterior probability below 0.6. A Bayesian GMM with the same k gives almost the
+same partition (ARI 0.93). The clusters are driven by the integer features `f_07`–`f_13` (η² 0.21–0.59): a different
+count is high in each cluster; cluster 5 (extreme `f_09`, very low `f_08`) is the most distinct, cluster 4 the least.
 
-Because ground-truth labels are unavailable locally, focus on appropriate internal and stability-based validation:
+**Classification of the final clusters** (test set, 29,400 rows; baseline = largest class 0.167):
 
-- **Silhouette Score** — generally higher is better; specify the distance metric and whether sampling was used.
-- **Davies–Bouldin Index** — lower is better.
-- **Calinski–Harabasz Index** — higher is better.
-- **Inertia / elbow analysis** — useful for comparing K-Means configurations, not a universal quality metric.
-- **BIC/AIC** — useful for comparing suitable GMM configurations, subject to modeling assumptions.
-- **Stability analysis** — inspect changes across seeds, subsamples, and preprocessing choices.
-- **Cluster interpretability** — characterize sizes, distinctive features, and potential outliers.
+| Method              | Optimized parameters                                | CV accuracy | Train accuracy | Test accuracy |   Test AUC |
+| ------------------- | --------------------------------------------------- | ----------: | -------------: | ------------: | ---------: |
+| Decision Tree       | gini, `max_depth = 12`, `min_samples_leaf = 1`      |       0.751 |          0.838 |         0.754 |      0.920 |
+| Logistic Regression | `C = 10`                                            |       0.761 |          0.761 |         0.762 |      0.964 |
+| Random Forest       | `max_depth = 20`, `min_samples_leaf = 1`, 200 trees |       0.858 |          1.000 |         0.877 |      0.990 |
+| k-NN                | `n_neighbors = 61`, distance weights                |       0.876 |          1.000 |         0.901 |      0.994 |
+| **QDA**             | `reg_param = 0`                                     |   **0.977** |          0.980 |     **0.978** | **0.9995** |
 
-Kaggle's official metric is the **Adjusted Rand Index (ARI)** against hidden labels. Without access to those labels, a local true-label ARI cannot be computed. Kaggle evaluation, if available, is an external reference rather than a substitute for documented local validation.
+QDA is the best, because the labels were created by a Gaussian mixture with full covariance, whose decision
+boundaries are quadratic. For QDA the sensitivity per cluster is 0.945–0.995 and the specificity 0.994–0.998; the
+weakest cluster is cluster 4, the strongest cluster 5, the same as in the clustering analysis. The few errors lie
+almost only where the mixture model itself was unsure. These numbers measure the **reproducibility** of the clusters,
+not their correctness.
 
-Do not directly compare metrics calculated on different feature spaces or radically different sampling conditions without stating those differences. For DBSCAN, explicitly report noise points and how they were handled during evaluation. Never fabricate scores: mark pending experiments as **Not run / TBD**.
+### Deployment
 
-Suggested experiment table:
+No production deployment is required. A plausible workflow: a new observation goes through the saved
+Yeo–Johnson transformer and is assigned to a cluster either by the mixture model (`final_model.joblib`: `predict` /
+`predict_proba`) or by the classifier (`best_classifier.joblib`, QDA). Predictions with a low maximum probability
+(below about 0.6–0.8) are reviewed by a domain specialist: with a threshold of 0.6, 87.0 % of the observations are
+handled automatically with an accuracy of 99.85 % and with 0.8, 69.1 % with an accuracy of 100.0 % (test set).
+The fitted objects must be stored with `joblib` using the same scikit-learn version, and the model should be monitored
+and retrained when the data distribution changes. Limitations: the data are synthetic and anonymized, the cluster
+structure is weak and no ground truth exists. Hierarchical clustering has no natural way to assign new points.
 
-| Model | Preprocessing | Main parameters | Silhouette | Davies–Bouldin | Calinski–Harabasz | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| K-Means | TBD | TBD | TBD | TBD | TBD | Not run |
-| GMM | TBD | TBD | TBD | TBD | TBD | Not run |
-| DBSCAN | TBD | TBD | TBD | TBD | TBD | Not run |
+---
 
-### Phase 6 — Deployment
-
-No production deployment is required for the semester project. Describe a plausible workflow in which newly collected observations receive the same preprocessing and are assigned to previously defined clusters, then reviewed by domain specialists. Include monitoring, retraining, computational cost, and the limitations of synthetic/anonymized data. Note that not every algorithm (e.g., ordinary DBSCAN) supports straightforward assignment of new points without additional implementation.
-
-## 6. Proposed Repository Structure
+## 6. Repository structure
 
 ```text
 .
 ├── README.md
-├── data/
-│   ├── README.md                 # Source and download instructions
-│   └── .gitkeep                  # Do not assume the large CSV is committed
-├── rapidminer/
-│   ├── 01_data_understanding.rmp
-│   ├── 02_data_preparation.rmp
-│   ├── 03_kmeans.rmp
-│   ├── 04_gmm.rmp
-│   └── 05_additional_models.rmp
-├── notebooks/                    # Optional Python experiments
-├── results/
-│   ├── figures/
-│   ├── tables/
-│   └── cluster_assignments/
-├── docs/
-│   └── semester_report.md
-└── .gitignore
+├── data.csv                              # raw Kaggle data (98,000 × 30)
+├── RapidMiner/
+│   ├── 01_data_understanding.rmp         # import, id role, correlation matrix
+│   ├── 02_data_preparation.rmp           # id role, Z-transformation
+│   ├── data_standartized.csv             # standardized data used by the Python notebooks
+│   ├── statistics.csv                    # attribute statistics
+│   ├── Correlation matrix.rmmatrix
+│   ├── Histogram *.json, Boxplot *.json  # chart settings
+│   └── analysis.md                       # results review
+└── notebooks/
+    ├── kMeans.ipynb                      → kmeans_labels.csv, kmeans_informative14_k8_labels.csv
+    ├── gmm.ipynb                         → gmm_labels.csv
+    ├── bgmm.ipynb                        → bgmm_labels.csv
+    ├── hierarchical.ipynb                → hierarchical_labels.csv, hierarchical_informative14_labels.csv
+    ├── evaluation.ipynb                  # common evaluation of the k = 8 models
+    ├── final_model.ipynb                 → final_labels.csv, submission.csv, final_model.joblib
+    ├── classification.ipynb              → model_comparison.csv, best_classifier.joblib
+    └── derived_features.ipynb            → data_derived.csv
 ```
 
-This is a **proposed structure**, not a claim that these files already exist. Keep raw data versioned only if permitted and appropriate; otherwise document how to download it from Kaggle. Save all RapidMiner `.rmp` processes and any Python code used to generate reported results.
+## 7. How to reproduce
 
-## 7. Working Plan and Deliverables
+1. **RapidMiner:** open the `.rmp` processes and change the path of the `Read CSV` operator (currently
+   `C:\Users\admin\Downloads\data.csv`) to the location of `data.csv`.
+2. **Python:** Python 3 with `numpy`, `pandas`, `scikit-learn`, `scipy`, `matplotlib`, `seaborn`, `joblib`, `jupyter`.
+3. Run the notebooks from the `notebooks/` folder with _Restart & Run All_ in this order:
+   `kMeans`, `gmm`, `bgmm`, `hierarchical` (any order), then `evaluation`, then `final_model`, and then
+   `classification` and `derived_features` (both need `final_labels.csv`, `classification` also `final_model.joblib`).
+   They read `../RapidMiner/data_standartized.csv` and `../data.csv`. On one CPU core `final_model`,
+   `classification` and `derived_features` take a few minutes each.
+4. `evaluation.ipynb` needs the label CSV files written by the other four notebooks and checks that their ids match
+   the data; `final_model.ipynb` compares its result with the same files.
 
-1. **Baseline data audit:** import into RapidMiner, verify schema, and document data quality.
-2. **EDA:** generate statistics, histograms, boxplots, and a correlation matrix; write evidence-based findings.
-3. **Preprocessing:** handle data roles, scaling, and justified feature selection; save a reproducible pipeline.
-4. **Baseline clustering:** run K-Means and GMM, documenting all settings.
-5. **Optimization:** test candidate cluster counts and algorithm-specific parameters.
-6. **Additional methods:** evaluate DBSCAN and a feasible second descriptive approach as required by the approved rubric.
-7. **Evaluation:** prepare one consistent results table, cluster visualizations, profiles, and limitations.
-8. **Documentation:** finalize the CRISP-DM report, deployment discussion, conclusions, and process/source-code deliverables.
-9. **Defense:** be ready to explain the dataset, preprocessing choices, models, metrics, and findings.
+Random seeds: 42 for sampling, PCA, final models, data splits and the random baseline. Stability checks use seeds
+1, 7, 42, 123, 1234 (K-Means in `kMeans.ipynb`, and K-Means and GMM in `evaluation.ipynb`), 0–4 (GMM in `gmm.ipynb`),
+1, 7, 42, 123 (BGMM) and 1, 7, 42 (`final_model.ipynb`, `derived_features.ipynb`).
 
-Submission requirements from the lecturer: **written report plus all RapidMiner processes and/or source code**. Deadline: **end of teaching week 11**; defense: **week 12 during the practical class**. Confirm the calendar dates in MS Teams.
+## 8. References
 
-## 8. AI Assistant Context and Rules
-
-When assisting with this repository:
-
-- Treat this README as the **working project specification**, but prioritize real dataset inspection and the lecturer's explicit instructions if anything conflicts.
-- Assume the main workflow is in **RapidMiner Studio**. Prefer exact operator names, port connections, parameter values, and actionable steps; use Python only when requested or genuinely helpful.
-- Distinguish **verified facts**, **hypotheses**, **planned experiments**, and **completed results**.
-- Do not assume a known number of clusters, a target label, meaningful physical feature names, or a particular best-performing algorithm.
-- Do not invent numerical results, charts, repository files, completed tasks, or monetary savings.
-- Preserve reproducibility: record data version, preprocessing choices, algorithm settings, random seeds, sampling methods, and evaluation conditions.
-- Explain not only **what** to do but **why** each step supports the CRISP-DM report and the eventual defense.
-- Flag the unresolved supervised-versus-unsupervised grading issue whenever recommending changes to the modeling plan.
-- Keep documentation understandable to students and suitable for an English-language GitHub repository.
-
-## 9. References
-
-- [Kaggle — Tabular Playground Series, July 2022 (competition)](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022)
-- [Kaggle — Dataset files](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022/data)
+- [Kaggle — Tabular Playground Series, July 2022](https://www.kaggle.com/competitions/tabular-playground-series-jul-2022)
+- Walter Reade and Ashley Chow. _Tabular Playground Series - Jul 2022._ Kaggle, 2022.
 - CRISP-DM methodology (Business Understanding, Data Understanding, Data Preparation, Modeling, Evaluation, Deployment)

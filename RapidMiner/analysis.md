@@ -1,158 +1,444 @@
-# Review of participant 1 results
+# Results Review
 
-Review date: 2026-11-07. This review uses the submitted CSV, process XML,
-correlation matrix, chart configurations, and manually recorded K-Means results.
-The AI Studio processes were inspected statically; the clustering experiments
-were not rerun. Recorded scores are preserved at their original three-decimal
-precision.
+This document summarizes what has been verified and what the experiments of the project show. All numbers come from
+the executed notebooks in `notebooks/` or from direct checks of `data.csv` and `RapidMiner/`. Values are given at the
+precision printed by the notebooks. Pending work is marked as **open**; nothing in this file is an estimate.
 
-## Converted result files
+**Important limitation.** The data have no ground-truth labels. Silhouette, Davies–Bouldin, Calinski–Harabasz, BIC,
+ICL and inertia describe compactness, separation or fit, and ARI between two algorithms only measures agreement.
+**No number below measures the correctness of a clustering.** The accuracy of the classifiers in section 8 measures
+how well the cluster labels can be reproduced, not whether the clusters are correct.
 
-| File | Contents | Rows |
-| --- | --- | ---: |
-| `kmeans_metrics.csv` | k, total items, average within-centroid distance, Davies-Bouldin | 6 |
-| `kmeans_cluster_sizes.csv` | k, cluster identifier, item count | 34 |
-| `statistics.csv` | Attribute, type, missing count, mean, sample standard deviation, minimum, maximum | 30 |
+---
 
-Both original TXT files were parsed completely. Every CSV field was read back
-and compared with the corresponding source value before the TXT files were
-removed. No metric precision, cluster sizes, or statistics were discarded.
-Seed, restart count, and iteration limit were not recorded in the text results;
-they have not been retroactively assigned to the six runs.
+## 1. Data understanding
 
-## Data understanding and preparation
+| Check                                             | Result                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Shape                                             | 98,000 rows × 30 columns (`id` + 29 features)                          |
+| Missing values / duplicated rows / duplicated ids | 0 / 0 / 0                                                              |
+| `f_00`–`f_06`, `f_14`–`f_21`                      | mean ≈ 0, std ≈ 1                                                      |
+| `f_07`–`f_13`                                     | integers, range 0–44, std 3.69 (`f_07`) to 5.90 (`f_09`), right-skewed |
+| `f_22`–`f_28`                                     | continuous, std 1.31 (`f_27`) to 1.58 (`f_25`)                         |
 
-- The raw file has 98,000 observations, an `id` column, and 29 numeric features.
-  The submitted statistics report zero missing values for every attribute.
-- `f_00`-`f_06` and `f_14`-`f_21` have means close to zero and standard
-  deviations close to one. This does not establish normality or lack of
-  clustering information.
-- The integer features `f_07`-`f_13` have standard deviations from approximately
-  3.69 to 5.90. The later continuous features have standard deviations from
-  approximately 1.31 to 1.58. Scaling before distance-based modeling is justified.
-- The exported correlation matrix contains exactly the 29 input features and
-  excludes `id`. Its strongest absolute pairwise correlation is
-  `f_08` / `f_09`: -0.36073389430928154. The next strongest pairs are
-  `f_09` / `f_12` (-0.295563), `f_09` / `f_13` (-0.281970),
-  `f_10` / `f_13` (-0.281057), and `f_10` / `f_11` (-0.267171).
-  These findings alone do not justify removing a feature.
-- The six histogram JSON files select the intended features. The four boxplot
-  configurations jointly cover all 29 features. These files store visualization
-  settings, not plotted observations, histogram bin counts, or quartiles.
-  Add rendered PNG/SVG/PDF figures for a report that can be read outside AI Studio.
+**Correlations.** The strongest absolute Pearson correlations are weak, and all of them lie inside `f_07`–`f_13`:
 
-The standardized CSV was checked against the raw file by attribute name, because
-its `id` column appears last. All 98,000 identifiers and their row order are
-preserved. All 2,842,000 transformed feature values agree with
-`(raw - mean) / sample_std` within a tolerance of 1e-10; the maximum observed
-absolute difference was approximately 7.20e-14. The largest absolute feature
-mean was 5.87e-16 and the largest deviation of a sample standard deviation from
-one was 1.21e-14. Thus the supplied standardized artifact is consistent with the
-documented Z-transformation and does not show scaling or row-alignment errors.
+| Pair            |      r |
+| --------------- | -----: |
+| `f_08` / `f_09` | −0.361 |
+| `f_09` / `f_12` | −0.296 |
+| `f_09` / `f_13` | −0.282 |
+| `f_10` / `f_13` | −0.281 |
+| `f_10` / `f_11` | −0.267 |
 
-## Process configuration
+No feature is a copy of another, so no feature is removed because of correlation.
 
-The three process files implement data inspection, preparation, and K-Means.
-`id` receives the special `id` role. Both preparation and clustering explicitly
-normalize all 29 features with `Z-transformation` and exclude special attributes.
-The K-Means model and clustered table are correctly connected to the matching
-inputs of `Cluster Distance Performance`.
+**Outliers.** 1,226 rows have at least one feature with |z| > 4, mostly in the integer features (`f_12`: 302 values,
+`f_09`: 272, `f_10`: 118, `f_07`: 99, `f_13`: 78). They are kept: the integer features are right-skewed, so large values
+are part of the distribution, and rare states may be of interest. Skewness is handled by the Yeo–Johnson transformation
+in the BGMM and in the final model instead of by deleting rows.
 
-The saved `03_kmeans.rmp` snapshot specifies:
+**Charts.** `RapidMiner/*.json` store the settings of the histograms and boxplots (all 29 features covered by the
+boxplots), not the plotted data. Rendered images should be exported for the report (**open**).
 
-| Parameter | Value |
-| --- | --- |
-| k | 12 |
-| Local random seed enabled | true |
-| Local random seed | 1234 |
-| Maximum runs | 10 |
-| Maximum optimization steps | 300 |
-| Good start values / k-means++ | true |
-| Distance | EuclideanDistance, NumericalMeasures |
-| Add cluster attribute | true |
-| Add as label | false |
-| Main performance criterion | Davies Bouldin |
-| Main criterion only | false |
-| Normalize performance by feature count | false |
-| Maximize parameter | true |
+## 2. Data preparation
 
-The local seed overrides the process-level seed of 2001 for this learner.
-The snapshot documents the current configuration, not the settings of every
-historical run. Confirm those settings from the experiment history before
-adding them to the metrics table.
+- `id` has the special role _id_ in both RapidMiner processes and is excluded from the models.
+- All 29 features are Z-transformed. `RapidMiner/data_standartized.csv` was checked against `data.csv`:
+  all 98,000 ids are in the original order and the values equal `(raw − mean) / sample std` (largest absolute
+  difference 3.6 × 10⁻¹⁴).
+- The standardized file was exported separately; the RapidMiner process itself has no `Write CSV` operator, and
+  the `Read CSV` path is machine-specific (`C:\Users\admin\Downloads\data.csv`).
+- Derived attributes were created in `derived_features.ipynb` (section 7). The Yeo–Johnson transformation (BGMM and the
+  final model) is the only non-linear transformation applied to the model inputs.
 
-`maximize=true` preserves the reported metric sign according to the
-[operator documentation](https://docs.rapidminer.com/2026.1/studio/operators/validation/performance/segmentation/cluster_distance_performance.html).
-For manual comparison, a lower positive Davies-Bouldin value is preferable.
-Do not reuse this setting uncritically in a parameter optimizer that maximizes
-the returned criterion. The average-distance column retains the operator's
-original name and is not relabeled as SSE or inertia without checking its
-precise definition.
+### Feature relevance
 
-Reproducibility limitations:
+A diagonal GMM (5 components, `n_init = 3`) was fitted on all 29 standardized features on a 10,000-row sample. The standard
+deviation of the component means across components measures how much a feature differs between clusters:
 
-- Every process reads `C:\Users\admin\Downloads\data.csv`. The path must be
-  adjusted on another computer, including the current repository checkout.
-- The preparation process produces a result table but contains no `Write CSV`
-  operator. The provided standardized CSV was exported separately; regeneration
-  and export are therefore not yet a single saved workflow.
-- `return_preprocessing_model=false` means a fitted normalization model is not
-  returned. Preserve it when applying the workflow to genuinely new observations.
-- No exported fitted K-Means model, centroid table, or per-row cluster assignments
-  are present. Cluster sizes alone do not allow cluster profiles or independent
-  recalculation of clustering scores.
-- The CSV contains numeric ASCII content, so the configured windows-1252 reading
-  does not explain a data error here. UTF-8 remains preferable for future text data.
+| Feature | Spread | Feature | Spread |
+| ------- | -----: | ------- | -----: |
+| `f_09`  |  0.903 | `f_22`  |  0.216 |
+| `f_08`  |  0.699 | `f_26`  |  0.208 |
+| `f_10`  |  0.578 | `f_27`  |  0.192 |
+| `f_13`  |  0.573 | `f_25`  |  0.187 |
+| `f_11`  |  0.560 | `f_23`  |  0.103 |
+| `f_12`  |  0.558 | `f_28`  |  0.090 |
+| `f_07`  |  0.468 | `f_24`  |  0.055 |
 
-## K-Means results and interpretation
+The 14 most relevant features are exactly `f_07`–`f_13` and `f_22`–`f_28`; the next feature (`f_04`) has a spread of 0.041.
+K-Means centroids agree (k = 12, 29 features): the largest centroid spread is in `f_12`, `f_09`, `f_07`, `f_10`,
+`f_13`, `f_08`, `f_11` and in `f_26`, `f_27`, `f_22`, while `f_02`, `f_06`, `f_17`, `f_18` and `f_19` differ by less than
+about 0.05 between centroids.
 
-| k | Avg. within centroid distance | Davies-Bouldin | Smallest cluster | Largest cluster |
-| ---: | ---: | ---: | ---: | ---: |
-| 2 | 27.828 | 4.706 | 38,311 | 59,689 |
-| 3 | 27.042 | 4.544 | 18,701 | 40,562 |
-| 4 | 26.447 | 4.268 | 16,786 | 30,695 |
-| 5 | 25.985 | 4.123 | 15,504 | 21,569 |
-| 8 | 25.174 | 4.021 | 11,083 | 13,808 |
-| 12 | 24.506 | 3.923 | 5,802 | 10,268 |
+**Quantitative importance with respect to the final clusters.** With the labels of the final model (section 5) the
+share of variance explained by the cluster membership (η² = SS_between / SS_total) was computed for all 29 features. The
+14 informative features are again exactly the top 14: `f_09` 0.591, `f_12` 0.410, `f_07` 0.322, `f_08` 0.308,
+`f_10` 0.282, `f_11` 0.243, `f_13` 0.209, `f_23` 0.074, `f_25` 0.073, `f_27` 0.051, `f_26` 0.051, `f_22` 0.041,
+`f_28` 0.014 and `f_24` 0.006, whereas none of the other 15 features exceeds η² = 0.0001. This confirms the selection
+with a different procedure (the final model was fitted only on the 14 features, so the near-zero η² of the other 15 shows
+that they are unrelated to the structure found).
 
-For every recorded run, the number of clusters equals k, their identifiers are
-contiguous, and their sizes sum to 98,000. There are no empty clusters in these
-records. At k=12, individual cluster sizes range from about 5.92% to 10.48% of
-the data. Balanced sizes do not establish that the recovered groups are real
-operating states.
+---
 
-Both recorded metrics decrease over the tested values of k. From k=2 to k=12,
-the recorded average-distance criterion falls by about 11.94% and Davies-Bouldin
-by about 16.64%. **k=12 is the best recorded candidate by Davies-Bouldin.**
-It is also the upper boundary of the explored range. These six runs do not
-establish an optimal or true number of clusters, a reliable elbow, stability
-across initializations, or superiority over GMM and DBSCAN. There is no universal
-Davies-Bouldin cutoff that turns these scores into a claim of good separation.
-True-label accuracy and ARI cannot be obtained from this unlabeled CSV.
+## 3. Modeling results (k = 8 models)
 
-## Remaining participant 1 work and handoff
+### 3.1 K-Means (`kMeans.ipynb`)
 
-1. Record actual settings for all historical runs when known; otherwise leave
-   them explicitly unknown. Use consistent preprocessing and record the seed
-   for every new run.
-2. Complete the missing k values 6, 7, 9, 10, and 11 under one documented
-   configuration. If the best result remains at k=12, examine 13-20 before
-   describing the range as adequately explored.
-3. Repeat the three best candidate k values with max runs 30 and seeds
-   1234, 42, and 43. Compare score variability and cluster-size consistency.
-   Agreement of per-row assignments, with cluster-label permutations accounted
-   for, provides a stronger stability check when assignments are available.
-4. Export per-row `id` / `cluster` assignments, the centroid table, rendered EDA
-   figures, and the chosen model. Record the exact configuration that generated
-   each artifact.
-5. Give participant 2 the standardized CSV, preparation process, metrics, and
-   assignments. Reassign the special `id` role after CSV import. Do not feed
-   the K-Means cluster labels into GMM or DBSCAN as ordinary input features.
-   For comparable evaluation, agree on the same feature space and the same
-   fixed observation IDs for any sampled scores.
-6. Write the participant 1 CRISP-DM report sections, distinguishing verified
-   data properties, recorded model scores, hypotheses, and pending validation.
+`n_init = 10`, `max_iter = 300`, k-means++ initialization, seed 42, fitted on all 98,000 rows.
+Silhouette is computed on a 10,000-row sample.
 
-The instructor's supervised-versus-unsupervised rubric adaptation remains an
-external requirement to resolve. Additional clustering experiments alone do
-not establish compliance with the supervised-model requirements.
+| Features |   k | Inertia | Silhouette | Davies–Bouldin | Calinski–Harabasz |
+| -------- | --: | ------: | ---------: | -------------: | ----------------: |
+| 29       |   2 | 2.727 M |     0.0408 |          4.708 |            4125.8 |
+| 29       |   5 | 2.547 M |     0.0367 |          4.124 |            2842.5 |
+| 29       |   8 | 2.467 M |     0.0328 |          4.023 |            2127.1 |
+| 29       |  12 | 2.402 M |     0.0297 |          3.914 |            1633.3 |
+| 29       |  15 | 2.367 M |     0.0277 |          3.895 |            1403.1 |
+| 14       |   2 | 1.257 M |     0.0828 |          3.149 |            8946.4 |
+| 14       |   5 | 1.077 M |     0.0804 |          2.645 |            6719.8 |
+| 14       |   8 | 0.997 M |     0.0751 |          2.516 |            5257.5 |
+| 14       |  12 | 0.932 M |     0.0710 |          2.411 |            4202.5 |
+| 14       |  15 | 0.897 M |     0.0687 |          2.350 |            3705.7 |
+
+(The full grid contains k = 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15; values for the omitted k lie between the shown rows.)
+
+- Inertia falls smoothly with k and has **no clear elbow** (a gentle bend around k = 4–6).
+- Davies–Bouldin falls monotonically with k, which is a known tendency on diffuse data and **not** evidence for a large
+  true k. Silhouette is highest at k = 2 for both feature sets and decreases slowly.
+- Removing the 15 non-informative features roughly doubles the Silhouette and lowers Davies–Bouldin from about 4.0 to
+  about 2.5 at k = 8.
+- Stability (k = 12, 29 features, five seeds): the inertia is almost identical (about 2.4016 M), but the pairwise ARI
+  is 0.802–0.935 (mean 0.879). For k = 8 on 14 features (`evaluation.ipynb`) the stability is higher:
+  ARI 0.956–0.998 (mean 0.972).
+- Final partitions: k = 12 on 29 features (cluster sizes 5.9 %–10.4 %) and k = 8 on 14 features. K-Means produces
+  clusters of similar size by construction.
+
+### 3.2 Gaussian Mixture Model (`gmm.ipynb`)
+
+Grid: k = 2…12 × covariance type {full, tied, diag, spherical}, 88 fits per feature set (`n_init = 3`,
+`reg_covar = 1e-6`, 10,000-row sample). All fits converged. BIC is the selection criterion.
+
+| Feature set | Best by BIC     |         BIC |
+| ----------- | --------------- | ----------: |
+| 29 features | k = 11, diag    |     804,618 |
+| 14 features | **k = 8, full** | **376,359** |
+
+Best k per covariance type on the 14 features: full k = 8 (376,359), diag k = 12 (376,987), tied k = 12 (381,821),
+spherical k = 12 (386,902). BIC values of different feature sets cannot be compared with each other.
+
+Model (k = 8, full, 14 features, all rows, `n_init = 3`): Silhouette 0.0368 (10,000-row sample),
+Davies–Bouldin 3.298, Calinski–Harabasz 3,817.9, BIC 3,618,866. Cluster sizes 6.5 %–16.8 %.
+Soft assignments: 20.2 % of rows have a maximum posterior probability below 0.6, 41.3 % below 0.8 and 65.8 % below 0.95.
+
+Stability with `n_init = 1` (seeds 0–4): four runs agree (ARI 0.992–0.999) and one run (seed 2) ends in a different
+partition (ARI ≈ 0.59 with the others). In `evaluation.ipynb` (seeds 1, 7, 42, 123, 1234) the pattern is the same:
+min ARI 0.538, mean 0.807, and the deviating run also has the lowest log-likelihood. A single initialization can
+therefore land in a poorer local optimum, and the final GMM correctly keeps the best of several initializations.
+
+**The choice k = 8 is not supported over its neighbours.** The BIC minimum at k = 8 exists only for the full covariance
+on an untransformed 10,000-row sample. A systematic comparison of k (including k = 7) with several criteria was made
+in `final_model.ipynb` (section 5), which selects k = 7.
+
+### 3.3 Bayesian GMM with power transformation (`bgmm.ipynb`)
+
+Yeo–Johnson (`standardize=True`) on the 14 informative features: the skewness of `f_07`–`f_13` falls from 0.44–1.18
+to at most 0.075; `f_22`–`f_28` are practically unchanged (λ close to 1).
+
+Model: 8 components, full covariance, Dirichlet-process prior (concentration 0.01), `n_init = 3`, `max_iter = 300`,
+converged after 115 iterations. All 8 components receive rows (3.7 %–17.6 %), so the prior did not switch off any component.
+
+In its own transformed space: Silhouette 0.0341, Davies–Bouldin 3.462, Calinski–Harabasz 3,477.0.
+Soft assignments: 16.2 % of rows below probability 0.6, 35.9 % below 0.8, 60.9 % below 0.95 (somewhat more confident
+than the plain GMM). Stability over four single-initialization runs: ARI 0.875–1.000 (mean 0.937).
+
+### 3.4 Hierarchical clustering (`hierarchical.ipynb`)
+
+Ward linkage, Euclidean distance, **10,000-row sample** (random state 42); the dendrogram uses 2,000 rows.
+Four linkages (Ward, complete, average, single) were compared on the dendrogram.
+
+|   k | Silhouette (29 feat.) | Davies–Bouldin (29) | Silhouette (14 feat.) | Davies–Bouldin (14) |
+| --: | --------------------: | ------------------: | --------------------: | ------------------: |
+|   2 |                0.0472 |               3.741 |                0.0544 |               4.037 |
+|   3 |                0.0179 |               5.788 |                0.0404 |               3.784 |
+|   6 |                0.0059 |               6.358 |                0.0238 |               3.479 |
+|   8 |                0.0025 |               6.140 |                0.0220 |               3.227 |
+|  12 |                0.0008 |               5.723 |                     — |                   — |
+
+(The 14-feature run used the same k values and ranking; only the rows shown here are listed.)
+
+The average-rank criterion selected k = 2 in both runs. On 29 features it splits 89 % / 11 %, which isolates a small
+group of extreme values (cluster 1 has high `f_09` and low `f_08`) rather than describing the overall structure; on 14
+features the split is 39 % / 61 %. A stability ARI of 0.601 was measured on only 1,010 observations shared by two
+random samples, so it is a rough indication. The ARI with the GMM is 0.031.
+
+---
+
+## 4. Common evaluation of the k = 8 models (`evaluation.ipynb`)
+
+All models are scored on the **same 10,000 rows** and in the **same 14-feature standardized space**.
+
+| Model                    |   k | Features trained on | Silhouette | Davies–Bouldin | Calinski–Harabasz |
+| ------------------------ | --: | ------------------: | ---------: | -------------: | ----------------: |
+| K-Means                  |   8 |                  14 |     0.0751 |          2.520 |             535.3 |
+| K-Means                  |  12 |                  29 |     0.0692 |          2.438 |             423.0 |
+| GMM (full)               |   8 |                  14 |     0.0368 |          3.279 |             386.5 |
+| BGMM + power transf.     |   8 |                  14 |     0.0308 |          3.508 |             344.0 |
+| Hierarchical Ward        |   8 |                  14 |     0.0220 |          3.227 |             330.6 |
+| Hierarchical Ward        |   2 |                  14 |     0.0544 |          4.037 |             554.8 |
+| Hierarchical Ward        |   2 |                  29 |     0.0903 |          2.496 |             542.1 |
+| Random labels (baseline) |   8 |                   — |    −0.0077 |           65.8 |               1.0 |
+
+How to read the table:
+
+- **Only models with the same k are comparable.** Silhouette and Calinski–Harabasz tend to favour small k and
+  Davies–Bouldin large k, so the k = 2 and k = 12 rows must not be ranked against the k = 8 rows.
+- **K-Means is best at k = 8** on all three metrics, but these metrics favour compact, spherical clusters, which is
+  exactly what K-Means optimizes. GMM was chosen by BIC and BGMM maximizes a variational bound, so their lower
+  scores do not mean that they describe the data worse.
+- **Every real method is far better than random labels**, so some structure exists, but all Silhouette values are
+  below 0.09, which means strongly overlapping clusters.
+- **The feature space matters more than the algorithm:** the 12-cluster K-Means trained on 29 features has Silhouette
+  0.0297 in its own space but 0.0692 when evaluated on the 14 informative features.
+- The first two principal components explain only 23.1 % of the variance (14 features), so PCA plots are illustrative.
+
+### Agreement between methods (ARI, common rows)
+
+| Pair                                                  |   ARI |
+| ----------------------------------------------------- | ----: |
+| GMM vs BGMM                                           | 0.623 |
+| K-Means k = 8 (14 feat.) vs K-Means k = 12 (29 feat.) | 0.450 |
+| K-Means k = 8 vs GMM                                  | 0.308 |
+| Hierarchical k = 2 vs Hierarchical k = 8              | 0.277 |
+| K-Means k = 8 vs BGMM                                 | 0.262 |
+| K-Means k = 12 vs GMM                                 | 0.259 |
+
+The Yeo–Johnson transformation changes the partition noticeably (GMM vs BGMM only 0.62) while the internal metrics
+hardly differ, so these metrics cannot decide which version is closer to the truth. The algorithms recover partly
+similar but clearly different partitions, so no single partition should be presented as the set of true clusters.
+
+---
+
+## 5. Choice of k and the final model (`final_model.ipynb`)
+
+The final model is a Gaussian mixture with full covariance on the Yeo–Johnson-transformed 14 informative features.
+The number of clusters is chosen from several criteria, because no single likelihood curve can decide (the likelihood
+always grows with k).
+
+### 5.1 Grid over k (fit on one random half, evaluated on the other half, `n_init = 2`)
+
+|     k |       BIC |           ICL | Held-out log-likelihood | BIC gain vs k − 1 | Held-out gain vs k − 1 |
+| ----: | --------: | ------------: | ----------------------: | ----------------: | ---------------------: |
+|     4 | 1,865,527 |     1,907,516 |                 −18.988 |                 – |                      – |
+|     5 | 1,852,809 |     1,897,939 |                 −18.848 |            12,718 |                  0.141 |
+|     6 | 1,843,379 |     1,884,875 |                 −18.740 |             9,430 |                  0.108 |
+| **7** | 1,839,500 | **1,883,823** |                 −18.694 |         **3,879** |              **0.045** |
+|     8 | 1,837,473 |     1,885,154 |                 −18.665 |             2,027 |                  0.029 |
+|     9 | 1,836,995 |     1,892,164 |                 −18.648 |               478 |                  0.017 |
+|    10 | 1,835,028 |     1,891,258 |                 −18.619 |             1,967 |                  0.029 |
+|    11 | 1,830,748 |     1,882,307 |                 −18.561 |             4,281 |                  0.057 |
+|    12 | 1,828,835 |     1,883,429 |                 −18.534 |             1,913 |                  0.027 |
+
+BIC has no minimum up to k = 12. The improvement per extra cluster shrinks clearly from k = 7 (it falls below half of
+the previous step), and the later gains are irregular, most likely caused by different local optima. The ICL is lowest
+at k = 7 among k = 4–10 (differences of about 0.1 %, so only a weak preference); the lower value at k = 11 again points
+to unstable fits at larger k.
+
+### 5.2 Stability of the fitting procedure (`n_init = 3`, seeds 1, 7, 42, 30,000-row sample)
+
+|   k | ARI min | ARI mean | ARI max | Mean max posterior |
+| --: | ------: | -------: | ------: | -----------------: |
+|   6 |   0.988 |    0.992 |   0.995 |              0.831 |
+|   7 |   0.863 |    0.903 |   0.981 |              0.822 |
+|   8 |   0.600 |    0.698 |   0.814 |              0.813 |
+
+Stability drops with k. For k = 8 the procedure does not reproduce itself, so the earlier k = 8 models rest partly on the
+luck of the initialization.
+
+### 5.3 Dirichlet-process check
+
+A Bayesian GMM with 12 components and a sparsity prior (`weight_concentration_prior = 1e-3`) kept **all 12 components**
+with a weight above 2 % in all three runs. The prior therefore neither supports nor contradicts a smaller k (the
+clusters overlap too much for it to decide), and the check is not used for the decision.
+
+### 5.4 Decision
+
+**k = 7** (GMM, full covariance, `n_init = 5`, all 98,000 rows): the gain per added cluster falls from k = 7, the ICL is
+lowest among the candidates, and the fit is reproducible (ARI 0.90), whereas k = 8 is not (0.70). k = 6 remains the
+conservative alternative (most stable). **This is a justified working choice, not a proven number of clusters;** the
+only independent test is an external ARI from a Kaggle submission (open).
+
+| Property of the final model                                         | Value                                                     |
+| ------------------------------------------------------------------- | --------------------------------------------------------- |
+| Cluster sizes                                                       | 11.8 %–16.7 % (clusters renamed so that 0 is the largest) |
+| Silhouette (10,000-row sample, transformed space)                   | 0.0350                                                    |
+| Davies–Bouldin / Calinski–Harabasz                                  | 3.604 / 3,846.6                                           |
+| BIC (transformed space; not comparable with the BIC of `gmm.ipynb`) | 3,671,374                                                 |
+| Share of rows with max posterior < 0.6 / < 0.8 / < 0.95             | 17.0 % / 37.5 % / 63.1 %                                  |
+| ARI with a Bayesian GMM of the same k                               | 0.927                                                     |
+| ARI with the k = 8 BGMM / k = 8 GMM                                 | 0.848 / 0.653                                             |
+| ARI with K-Means k = 8 (14 feat.) / k = 12 (29 feat.)               | 0.277 / 0.233                                             |
+
+The average own-cluster probability per cluster is 0.72–0.90. The strongest mixing is between clusters 0 and 4 (combined
+off-diagonal posterior 0.19), 2 and 6 (0.15) and 2 and 4 (0.13): the clusters are best understood as **overlapping
+operating regimes**, not as sharply separated groups.
+
+## 6. Interpretation of the final clusters
+
+The clusters are defined mainly by the seven integer features `f_07`–`f_13`: in each cluster a different one of them is
+high (means in standard deviations of the transformed features; original means in brackets).
+
+| Cluster |  Share | Signature                                                                                      | Notes                                    |
+| ------: | -----: | ---------------------------------------------------------------------------------------------- | ---------------------------------------- |
+|       0 | 16.7 % | high `f_07` (9.1), high `f_25`; low `f_10`, `f_23`                                             | overlaps most with cluster 4             |
+|       1 | 16.2 % | high `f_09` (12.0), above-average `f_07`; low `f_12` (3.5)                                     |                                          |
+|       2 | 16.0 % | high `f_12` (11.6); low `f_09` (4.0), `f_07` (3.7); above-average `f_22`, `f_27`               | overlaps with clusters 6 and 4           |
+|       3 | 13.9 % | high `f_11` (12.4) and `f_08` (10.2); low `f_12`, `f_07`; lower `f_27`                         |                                          |
+|       4 | 12.8 % | high `f_13` (10.3); no strongly low feature                                                    | least distinct, lowest confidence (0.72) |
+|       5 | 12.7 % | extreme `f_09` (17.9), very low `f_08` (2.0), low `f_13`, `f_11`; lower `f_22`, `f_25`, `f_26` | most distinct cluster (confidence 0.90)  |
+|       6 | 11.8 % | high `f_10` (13.1); low `f_09`, `f_11`; above-average `f_26`, `f_27`                           | overlaps with cluster 2                  |
+
+The continuous features `f_22`–`f_28` only refine this picture. The features are anonymised, so the clusters are
+described only by their feature pattern, not by a real-world meaning.
+
+**Rules.** A decision tree trained to reproduce the labels from the original feature values reaches a test accuracy
+of 58.6 % at depth 4 and 70.9 % at depth 8 (the largest cluster is only 16.7 %). The first split is `f_09 ≤ 10.5`,
+followed by `f_12`, `f_07`, `f_10` and `f_08`. The accuracy grows slowly with depth, so the clusters cannot be
+described exactly by a few simple rules.
+
+## 7. Derived attributes (`derived_features.ipynb`)
+
+Because the features are anonymised, the attributes are derived from the structure found in the data analysis.
+
+| Attribute                   | Definition                                          |
+| --------------------------- | --------------------------------------------------- |
+| `int_sum`                   | `f_07 + … + f_13`                                   |
+| `share_f_07` … `share_f_13` | `f_i / int_sum` (the seven shares sum to 1)         |
+| `int_max_share`             | largest of the seven shares (concentration)         |
+| `dominant_int`              | index of the largest of `f_07`–`f_13` (categorical) |
+| `cont_norm`                 | `sqrt(f_22² + … + f_28²)`                           |
+
+RapidMiner equivalent (_Generate Attributes_; the syntax should be checked once in the process): `int_sum = f_07 + … +
+f_13`, `share_f_07 = f_07 / int_sum` (and so on), `int_max_share = max(share_f_07, …, share_f_13)`,
+`cont_norm = sqrt(sqr(f_22) + … + sqr(f_28))`. The attributes are exported to `data_derived.csv`.
+
+| Finding                                          | Result                                                                                                                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Total of the counts                              | mean 50.01, std 7.08, variance/mean 1.003 (as a Poisson variable); per cluster mean 49.85–50.22 and std 7.0–7.2; η² = 0.0003                                                              |
+| Shares vs raw counts (η² for the final clusters) | higher for all seven: `f_09` 0.591 → 0.625, `f_12` 0.410 → 0.437, `f_07` 0.322 → 0.337, `f_08` 0.308 → 0.329, `f_10` 0.282 → 0.304, `f_11` 0.243 → 0.266, `f_13` 0.209 → 0.222            |
+| Correlation of a share with its count            | 0.96–0.97 (a re-scaling, not new information)                                                                                                                                             |
+| `int_max_share`                                  | η² = 0.294; highest in cluster 5 (0.384), lowest in clusters 0 and 4 (0.257 and 0.256)                                                                                                    |
+| `dominant_int`                                   | η² = 0.167; most frequent dominant count per cluster: 0 → `f_07` (58 %), 2 → `f_12` (51 %), 6 → `f_10` (44 %), 5 → `f_09` (43 %), 4 → `f_13` (42 %), 3 → `f_11` (39 %), 1 → `f_09` (38 %) |
+| `cont_norm`                                      | η² = 0.009; correlation with every original ≤ 0.09                                                                                                                                        |
+
+**Main finding:** the total of the seven counts is the same (about 50) in every cluster, so the clusters are different
+**compositions of a roughly constant total**, not different levels. `int_sum` is therefore a nuisance dimension (and an
+exact linear combination of the originals, which makes it redundant for a mixture model with full covariance).
+
+**Effect on the models.**
+
+| Attribute set             | Tree depth 4 | Tree depth 8 | Random Forest (predicting the final labels) |
+| ------------------------- | -----------: | -----------: | ------------------------------------------: |
+| original 14               |       0.5858 |       0.7087 |                                      0.8768 |
+| shares + continuous       |       0.5892 |       0.7252 |                                      0.8787 |
+| original 14 + all derived |       0.5892 |       0.7243 |                                      0.8621 |
+
+A GMM (k = 7, full covariance) fitted on the composition (6 shares, because the seventh is determined by them, plus the
+7 continuous features) gives a different partition (ARI 0.616 with the final one) with unequal sizes (25.0 %, 20.5 %,
+16.5 %, 12.8 %, 10.8 %, 8.0 %, 6.4 %). Its internal metrics are slightly better (for example Silhouette 0.039 vs 0.035 in
+the original space and 0.043 vs 0.039 in the share space), but its seed stability is worse (mean ARI 0.812, worst pair
+0.720, against 0.903 and 0.863 for the original features). **The evidence is mixed, so the final model keeps the original
+14 features;** the derived attributes are used to describe and interpret the clusters. Whether the share-based partition
+is closer to the truth could only be decided by an external check.
+
+## 8. Classification of the final clusters — predictive part (`classification.ipynb`)
+
+**Task.** Predict the cluster label of the final model (7 classes) from the 14 informative features (after the same
+Yeo–Johnson transformation). The labels come from a mixture model fitted on the same features (and on all rows,
+including the later test rows), so the accuracy measures how well the cluster assignment can be **reproduced**, not
+whether it is correct.
+
+**Design.** Stratified 70 % training (68,600 rows) / 30 % test (29,400 rows) split, `random_state = 42`. Parameters
+are optimized by grid search with stratified cross-validation inside the training set (accuracy criterion): 5-fold on
+the whole training set for the Decision Tree, Logistic Regression and QDA, 3-fold on a stratified 20,000-row
+subsample for k-NN and Random Forest (then refitted on the whole training set). The test set is used once. Baselines:
+the largest class 0.167, random guessing by class frequency 0.143.
+
+| Method              | Optimized parameters                            |    CV acc. | Train acc. |  Test acc. | Test balanced acc. | Test sensitivity (macro) | Test specificity (macro) | Train AUC |   Test AUC |
+| ------------------- | ----------------------------------------------- | ---------: | ---------: | ---------: | -----------------: | -----------------------: | -----------------------: | --------: | ---------: |
+| Decision Tree       | gini, `max_depth` 12, `min_samples_leaf` 1      |     0.7514 |     0.8378 |     0.7543 |             0.7529 |                   0.7529 |                   0.9589 |    0.9755 |     0.9200 |
+| k-NN                | `n_neighbors` 61, distance weights              |     0.8762 |     1.0000 |     0.9006 |             0.8961 |                   0.8961 |                   0.9833 |    1.0000 |     0.9938 |
+| Random Forest       | `max_depth` 20, `min_samples_leaf` 1, 200 trees |     0.8575 |     0.9996 |     0.8767 |             0.8751 |                   0.8751 |                   0.9793 |    1.0000 |     0.9903 |
+| Logistic Regression | `C` 10                                          |     0.7607 |     0.7612 |     0.7615 |             0.7594 |                   0.7594 |                   0.9601 |    0.9631 |     0.9636 |
+| **QDA**             | `reg_param` 0                                   | **0.9774** |     0.9795 | **0.9783** |             0.9779 |                   0.9779 |                   0.9964 |    0.9995 | **0.9995** |
+
+(The macro sensitivity equals the balanced accuracy by definition. The k-NN training accuracy and AUC of 1.000 are
+trivial, because with distance weights every training point is its own nearest neighbour.)
+
+- **All methods are far above the baseline.** QDA is clearly the best (selected by the cross-validated accuracy, not by
+  the test result). This is expected: the labels were created by a Gaussian mixture with full covariance, whose
+  decision boundaries are quadratic, and QDA has the same form. Trees (axis-parallel splits) and the linear model
+  approximate such boundaries badly.
+- **Overfitting.** QDA and Logistic Regression have almost equal training and test accuracy (Logistic Regression is too
+  simple); the Decision Tree (8-point gap), the Random Forest and k-NN memorize the training set.
+- **Caveats of the optimization.** The best k-NN value lies at the edge of the grid (and `min_samples_leaf = 1` for the
+  tree and the forest), and k-NN and the forest were tuned on a subsample (which is why their CV scores are lower than
+  their test scores). Neither caveat can change the ranking, because the gap to QDA is 8–22 points.
+
+**Best model (QDA), test set, per cluster:**
+
+| Cluster | Support | Sensitivity | Specificity | Precision |    AUC |
+| ------: | ------: | ----------: | ----------: | --------: | -----: |
+|       0 |   4,921 |      0.9752 |      0.9942 |    0.9715 | 0.9992 |
+|       1 |   4,751 |      0.9872 |      0.9963 |    0.9810 | 0.9997 |
+|       2 |   4,694 |      0.9802 |      0.9966 |    0.9819 | 0.9995 |
+|       3 |   4,075 |      0.9877 |      0.9967 |    0.9798 | 0.9997 |
+|       4 |   3,752 |      0.9448 |      0.9963 |    0.9739 | 0.9986 |
+|       5 |   3,724 |      0.9946 |      0.9968 |    0.9783 | 0.9999 |
+|       6 |   3,483 |      0.9753 |      0.9976 |    0.9821 | 0.9997 |
+
+The weakest cluster is cluster 4 (the least distinct one in the clustering), the strongest is cluster 5 (the most
+distinct one).
+
+**Where the errors are.** The accuracy of the QDA by the confidence of the mixture model that produced the label:
+81.4 % for a posterior ≤ 0.5 (7.5 % of the test rows), 92.5 % for 0.5–0.6, at least 99.4 % above 0.6 and 100 % above
+0.8. The errors are therefore caused by the overlap of the clusters, not by a weakness of the classifier.
+
+**Selective prediction (the classifier's own maximum probability as a confidence score, test set).**
+
+| Threshold | Coverage (handled automatically) | Accuracy on accepted | Sent to manual review |
+| --------: | -------------------------------: | -------------------: | --------------------: |
+|      0.00 |                          100.0 % |              97.83 % |                 0.0 % |
+|      0.50 |                           95.0 % |              98.94 % |                 5.0 % |
+|      0.60 |                           87.0 % |              99.85 % |                13.0 % |
+|      0.70 |                           78.6 % |              99.99 % |                21.4 % |
+|      0.80 |                           69.1 % |             100.00 % |                30.9 % |
+|      0.90 |                           56.3 % |             100.00 % |                43.7 % |
+|      0.95 |                           45.5 % |             100.00 % |                54.5 % |
+
+This is the table from which the hypothetical economic indicator is derived: with a threshold of 0.6, 10,000 new
+observations leave about 1,300 manual reviews, so the saving is about `8,700 × cost of one manual review` (the cost is
+an assumption, because the data are synthetic).
+
+**Feature importance in the Random Forest:** `f_09` 0.145, `f_12` 0.114, `f_07` 0.104, `f_08` 0.101, `f_10` 0.096,
+`f_11` 0.071, `f_13` 0.061, then the continuous features 0.034–0.054. The order of the seven integer features is the
+same as the η² order in section 2.
+
+---
+
+## 9. Conclusions
+
+1. The data contain weak, overlapping structure concentrated in `f_07`–`f_13` and `f_22`–`f_28`. The other 15 features
+   are unrelated to the clusters (η² ≤ 0.0001).
+2. The clusters are different **compositions of an approximately constant total** of the seven integer counts, not
+   different levels; this was found through the derived attributes.
+3. The final model is a Gaussian mixture with full covariance and **k = 7** on the Yeo–Johnson-transformed 14 features.
+   k = 7 is a justified working choice (diminishing gain per cluster, lowest ICL, reproducible fit), not a validated
+   true number of clusters; k = 8 is not reproducible, and k = 6 is the conservative alternative.
+4. K-Means is the most reproducible algorithm in the k = 8 comparison but finds a different partition than the
+   probabilistic models (ARI 0.23–0.31 with the final model and the GMM); GMM and BGMM agree (ARI 0.62–0.93).
+   Hierarchical clustering on a sample did not find a useful structure and mainly isolates extreme observations.
+5. The cluster labels can be reproduced by a classifier with a test accuracy of 0.978 (QDA, AUC 0.9995); the errors
+   lie in the overlap region. This measures reproducibility, not correctness.
+6. The correctness of the clustering can only be tested externally (Kaggle submission, open).

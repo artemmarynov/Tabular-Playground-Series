@@ -1,0 +1,6 @@
+Method,Parameters,CV accuracy,Train accuracy,Test accuracy,Test balanced acc.,Test sensitivity,Test specificity,Train AUC,Test AUC,Fit time (s)
+Decision Tree,"{'criterion': 'gini', 'max_depth': 12, 'min_samples_leaf': 1}",0.7514,0.83776,0.75432,0.7529,0.7529,0.95886,0.97545,0.92004,0.68629
+k-NN,"{'n_neighbors': 61, 'weights': 'distance'}",0.8762,1.0,0.90058,0.89612,0.89612,0.98326,1.0,0.99381,0.002
+Random Forest,"{'max_depth': 20, 'min_samples_leaf': 1}",0.8575,0.99961,0.8767,0.8751,0.8751,0.97934,1.0,0.99029,29.16942
+Logistic Regression,{'C': 10},0.76074,0.76122,0.76146,0.75939,0.75939,0.96011,0.96313,0.96356,0.30374
+QDA,{'reg_param': 0.0},0.97741,0.97953,0.97827,0.97786,0.97786,0.99636,0.99946,0.99945,0.02651
