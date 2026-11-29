@@ -1,12 +1,15 @@
 # Results Review
 
-This document summarizes what has been verified and what the experiments of the project show. All numbers come from
+This document summarizes what has been verified and what the experiments of the project show.
+Local experiment numbers come from
 the executed notebooks in `notebooks/` or from direct checks of `data.csv` and `RapidMiner/`. Values are given at the
-precision printed by the notebooks. Completion statuses and the report link are maintained in README.
+precision printed by the notebooks. The external Kaggle scores in section 5.5 are transcribed from a
+user-provided screenshot. Completion statuses and the report link are maintained in README.
 
-**Important limitation.** The data have no ground-truth labels. Silhouette, Davies–Bouldin, Calinski–Harabasz, BIC,
+**Important limitation.** Ground-truth labels are not available locally. Silhouette, Davies–Bouldin, Calinski–Harabasz, BIC,
 ICL and inertia describe compactness, separation or fit, and ARI between two algorithms only measures agreement.
-**No number below measures the correctness of a clustering.** The accuracy of the classifiers in section 8 measures
+**These internal metrics do not measure agreement with the hidden true clusters; the external ARI in section 5.5 does.**
+The accuracy of the classifiers in section 8 measures
 how well the cluster labels can be reproduced, not whether the clusters are correct.
 
 ---
@@ -268,8 +271,8 @@ clusters overlap too much for it to decide), and the check is not used for the d
 **k = 7** (GMM, full covariance, `n_init = 5`, all 98,000 rows): the gain per added cluster falls from k = 7, the ICL is
 lowest among k = 6–8, and the fit is reproducible (ARI 0.90), whereas k = 8 is not (0.70). k = 6 remains the
 conservative alternative (most stable). **This is a justified working choice, not a proven number of clusters;**
-an external ARI against the hidden labels would provide a correctness check. That optional evaluation was
-skipped at the author's request; it is not a completed experiment.
+the external Kaggle scores in section 5.5 assess agreement with the hidden labels, but a single submission
+does not establish that k = 7 is optimal or that GMM is better than the alternative methods.
 
 | Property of the final model                                         | Value                                                     |
 | ------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -285,6 +288,24 @@ skipped at the author's request; it is not a completed experiment.
 The average own-cluster probability per cluster is 0.72–0.90. The strongest mixing is between clusters 0 and 4 (combined
 off-diagonal posterior 0.19), 2 and 6 (0.15) and 2 and 4 (0.13): the clusters are best understood as **overlapping
 operating regimes**, not as sharply separated groups.
+
+### 5.5 External check against the hidden Kaggle labels
+
+The user-provided Kaggle screenshot reports the following result for `submission.csv`:
+
+| Submission status | Public ARI | Private ARI |
+| --- | ---: | ---: |
+| Complete (after deadline) | 0.58692 | 0.58523 |
+
+The prepared repository submission comes from the final GMM with k = 7. The values above
+were transcribed from the screenshot rather than retrieved through the API; the screenshot
+does not independently establish file identity. ARI measures chance-adjusted agreement with
+the hidden partition, not the fraction of correctly classified rows. The scores indicate partial
+recovery of the true structure. They do not validate k = 7 as the true cluster count, and no
+external ranking of GMM, K-Means or other k values is possible from this single submission.
+The QDA test accuracy of 0.978 remains a separate measure of reproducing GMM pseudo-labels.
+
+---
 
 ## 6. Interpretation of the final clusters
 
@@ -444,4 +465,6 @@ same as the η² order in section 2.
    Hierarchical clustering on a sample did not find a useful structure and mainly isolates extreme observations.
 5. The cluster labels can be reproduced by a classifier with a test accuracy of 0.978 (QDA, AUC 0.9995); the errors
    lie in the overlap region. This measures reproducibility, not correctness.
-6. The correctness of the clustering can only be tested externally (Kaggle submission, open).
+6. The external Kaggle check is complete: Public ARI 0.58692 and Private ARI 0.58523,
+   transcribed from the user-provided screenshot. This shows partial agreement with the hidden
+   labels; it does not establish the best method or k. QDA accuracy is not an external clustering score.

@@ -29,7 +29,7 @@ clustering models, classification and their evaluation). All processes and sourc
 | Common evaluation, stability, agreement between methods (k = 8)           | Done (`notebooks/evaluation.ipynb`)                                     |
 | Final model selection (k = 7) and interpretation of the clusters          | Done (`notebooks/final_model.ipynb`)                                    |
 | Classification of the found clusters (predictive part, section 4)         | Done (`notebooks/classification.ipynb`)                                 |
-| External check of the clustering (Kaggle Adjusted Rand Index)             | **Skipped** (optional; not performed at the author's request)            |
+| External check of the clustering (Kaggle Adjusted Rand Index)             | **Done** (Public ARI **0.58692**, Private ARI **0.58523**)            |
 | Written report (CRISP-DM document)                                        | **Done** ([Slovak PDF, 3 pages](docs/dokumentacia_CRISP_DM.pdf))          |
 | Clean-up of leftover remarks in the older notebooks                       | **Done** (reference experiments distinguished from the final GMM-7)     |
 
@@ -155,12 +155,20 @@ are retained separately.
 
 ### Evaluation
 
-There are no true labels, so the quality of the clusterings is measured with **internal** criteria and **stability**:
+Ground-truth labels are not available locally, so model selection uses **internal** criteria and **stability**:
 Silhouette (higher is better), Davies–Bouldin (lower), Calinski–Harabasz (higher), inertia / BIC / ICL / held-out
 likelihood, a random-label baseline, stability across random seeds (ARI between runs) and agreement between
 algorithms (ARI). In `evaluation.ipynb` all models are compared on **one common sample (10,000 rows)** and **one
 common feature space (the 14 informative features)**; models with different k are not ranked against each other.
 The classification is evaluated on a stratified 30 % test set that is used once.
+
+**External check (Kaggle).** The user-provided Kaggle screenshot shows `submission.csv` as
+**Complete (after deadline)**, with **Public ARI 0.58692** and **Private ARI 0.58523** against
+the hidden competition labels. The prepared submission is the final GMM with k = 7. These are
+scores transcribed from the screenshot, not retrieved through the API; the screenshot alone
+does not verify that the uploaded file matches the repository file. ARI is a chance-adjusted
+measure of partition agreement, not classification accuracy. The result shows partial recovery
+of the hidden structure; one submitted model does not establish the best algorithm or k.
 
 ### Headline results (details in [RapidMiner/analysis.md](RapidMiner/analysis.md))
 
@@ -212,7 +220,7 @@ Yeo–Johnson transformer and is assigned to a cluster either by the mixture mod
 handled automatically with an accuracy of 99.85 % and with 0.8, 69.1 % with an accuracy of 100.0 % (test set).
 The fitted objects must be stored with `joblib` using the same scikit-learn version, and the model should be monitored
 and retrained when the data distribution changes. Limitations: the data are synthetic and anonymized, the cluster
-structure is weak and no ground truth exists. Hierarchical clustering has no natural way to assign new points.
+structure is weak and ground-truth labels are not available locally. Hierarchical clustering has no natural way to assign new points.
 
 ---
 
