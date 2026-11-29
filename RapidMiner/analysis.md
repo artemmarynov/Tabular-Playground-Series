@@ -2,7 +2,7 @@
 
 This document summarizes what has been verified and what the experiments of the project show. All numbers come from
 the executed notebooks in `notebooks/` or from direct checks of `data.csv` and `RapidMiner/`. Values are given at the
-precision printed by the notebooks. Pending work is marked as **open**; nothing in this file is an estimate.
+precision printed by the notebooks. Completion statuses and the report link are maintained in README.
 
 **Important limitation.** The data have no ground-truth labels. Silhouette, Davies–Bouldin, Calinski–Harabasz, BIC,
 ICL and inertia describe compactness, separation or fit, and ARI between two algorithms only measures agreement.
@@ -39,7 +39,8 @@ are part of the distribution, and rare states may be of interest. Skewness is ha
 in the BGMM and in the final model instead of by deleting rows.
 
 **Charts.** `RapidMiner/*.json` store the settings of the histograms and boxplots (all 29 features covered by the
-boxplots), not the plotted data. Rendered images should be exported for the report (**open**).
+boxplots), not the plotted data. The completed three-page report uses the GMM profile and QDA evaluation
+figures; separate exports of the RapidMiner chart settings are not included in that report.
 
 ## 2. Data preparation
 
@@ -265,9 +266,10 @@ clusters overlap too much for it to decide), and the check is not used for the d
 ### 5.4 Decision
 
 **k = 7** (GMM, full covariance, `n_init = 5`, all 98,000 rows): the gain per added cluster falls from k = 7, the ICL is
-lowest among the candidates, and the fit is reproducible (ARI 0.90), whereas k = 8 is not (0.70). k = 6 remains the
-conservative alternative (most stable). **This is a justified working choice, not a proven number of clusters;** the
-only independent test is an external ARI from a Kaggle submission (open).
+lowest among k = 6–8, and the fit is reproducible (ARI 0.90), whereas k = 8 is not (0.70). k = 6 remains the
+conservative alternative (most stable). **This is a justified working choice, not a proven number of clusters;**
+an external ARI against the hidden labels would provide a correctness check. That optional evaluation was
+skipped at the author's request; it is not a completed experiment.
 
 | Property of the final model                                         | Value                                                     |
 | ------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -403,7 +405,8 @@ distinct one).
 
 **Where the errors are.** The accuracy of the QDA by the confidence of the mixture model that produced the label:
 81.4 % for a posterior ≤ 0.5 (7.5 % of the test rows), 92.5 % for 0.5–0.6, at least 99.4 % above 0.6 and 100 % above
-0.8. The errors are therefore caused by the overlap of the clusters, not by a weakness of the classifier.
+0.8. The disagreements are concentrated among uncertain GMM assignments. This pattern does not establish
+the only cause of classifier errors or correctness against real labels.
 
 **Selective prediction (the classifier's own maximum probability as a confidence score, test set).**
 
