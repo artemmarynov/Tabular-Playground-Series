@@ -22,16 +22,16 @@ clustering models, classification and their evaluation). All processes and sourc
 | Data preparation (id role, Z-transformation, export of standardized data) | Done (RapidMiner)                                                       |
 | Derived attributes (total, shares, concentration, dominant count, norm)   | Done (`notebooks/derived_features.ipynb`)                               |
 | Feature relevance (14 informative features out of 29)                     | Done (GMM component means, K-Means centroids, η² on the final clusters) |
-| K-Means                                                                   | Done (Python)                                                           |
+| K-Means                                                                   | Done (RapidMiner baseline and Python)                                   |
 | Gaussian Mixture Model (GMM)                                              | Done (Python)                                                           |
 | Bayesian GMM with Yeo–Johnson transformation (BGMM)                       | Done (Python)                                                           |
 | Hierarchical clustering (Ward)                                            | Done (Python, 10,000-row sample)                                        |
 | Common evaluation, stability, agreement between methods (k = 8)           | Done (`notebooks/evaluation.ipynb`)                                     |
 | Final model selection (k = 7) and interpretation of the clusters          | Done (`notebooks/final_model.ipynb`)                                    |
 | Classification of the found clusters (predictive part, section 4)         | Done (`notebooks/classification.ipynb`)                                 |
-| External check of the clustering (Kaggle Adjusted Rand Index)             | **Open** (optional; `submission.csv` is prepared)                       |
-| Written report (CRISP-DM document)                                        | **Open**                                                                |
-| Clean-up of leftover remarks in the older notebooks (section 8)           | **Open**                                                                |
+| External check of the clustering (Kaggle Adjusted Rand Index)             | **Skipped** (optional; not performed at the author's request)            |
+| Written report (CRISP-DM document)                                        | **Done** ([Slovak PDF, 3 pages](docs/dokumentacia_CRISP_DM.pdf))          |
+| Clean-up of leftover remarks in the older notebooks                       | **Done** (reference experiments distinguished from the final GMM-7)     |
 
 Detailed numbers and interpretation: [RapidMiner/analysis.md](RapidMiner/analysis.md).
 
@@ -147,6 +147,12 @@ respect to any true labels. This interpretation of the predictive requirement sh
 | **Final model** | `final_model.ipynb`    | **GMM, full covariance, k = 7**, Yeo–Johnson on the 14 informative features, all rows, `n_init = 5`; k chosen from BIC, held-out likelihood, ICL, seed stability and a Dirichlet-process check        |
 | Classification  | `classification.ipynb` | Decision Tree, k-NN, Random Forest, Logistic Regression, QDA predict the final cluster labels; grid search with 5-fold (3-fold on a 20,000-row subsample for k-NN and Random Forest) cross-validation |
 
+The participant 1 RapidMiner baseline is in `RapidMiner/03_kmeans.rmp`,
+with its exported metrics and cluster sizes. It uses local seed **1234**,
+`max_optimization_steps = 300` and `max_runs = 10`. These historical runs use a
+different feature/fit scope from the common Python comparison below; their scores
+are retained separately.
+
 ### Evaluation
 
 There are no true labels, so the quality of the clusterings is measured with **internal** criteria and **stability**:
@@ -219,11 +225,16 @@ structure is weak and no ground truth exists. Hierarchical clustering has no nat
 ├── RapidMiner/
 │   ├── 01_data_understanding.rmp         # import, id role, correlation matrix
 │   ├── 02_data_preparation.rmp           # id role, Z-transformation
+│   ├── 03_kmeans.rmp                     # participant 1 K-Means baseline
+│   ├── kmeans_metrics.csv                # historical baseline metrics by k
+│   ├── kmeans_cluster_sizes.csv          # historical baseline cluster sizes
 │   ├── data_standartized.csv             # standardized data used by the Python notebooks
 │   ├── statistics.csv                    # attribute statistics
 │   ├── Correlation matrix.rmmatrix
 │   ├── Histogram *.json, Boxplot *.json  # chart settings
 │   └── analysis.md                       # results review
+├── docs/
+│   └── dokumentacia_CRISP_DM.pdf          # Slovak report, 3 pages, two figures
 └── notebooks/
     ├── kMeans.ipynb                      → kmeans_labels.csv, kmeans_informative14_k8_labels.csv
     ├── gmm.ipynb                         → gmm_labels.csv
