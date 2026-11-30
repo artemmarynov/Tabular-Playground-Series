@@ -303,7 +303,7 @@ does not independently establish file identity. ARI measures chance-adjusted agr
 the hidden partition, not the fraction of correctly classified rows. The scores indicate partial
 recovery of the true structure. They do not validate k = 7 as the true cluster count, and no
 external ranking of GMM, K-Means or other k values is possible from this single submission.
-The QDA test accuracy of 0.978 remains a separate measure of reproducing GMM pseudo-labels.
+The QDA test accuracy of 0.979 (section 8) remains a separate measure of reproducing GMM pseudo-labels.
 
 ---
 
@@ -359,7 +359,8 @@ f_13`, `share_f_07 = f_07 / int_sum` (and so on), `int_max_share = max(share_f_0
 **compositions of a roughly constant total**, not different levels. `int_sum` is therefore a nuisance dimension (and an
 exact linear combination of the originals, which makes it redundant for a mixture model with full covariance).
 
-**Effect on the models.**
+**Effect on the models.** (A descriptive check on the all-rows labels of the final model, in the same data on which they were
+fitted; it compares attribute sets and is not the classification evaluation of section 8.)
 
 | Attribute set             | Tree depth 4 | Tree depth 8 | Random Forest (predicting the final labels) |
 | ------------------------- | -----------: | -----------: | ------------------------------------------: |
@@ -375,79 +376,106 @@ the original space and 0.043 vs 0.039 in the share space), but its seed stabilit
 14 features;** the derived attributes are used to describe and interpret the clusters. Whether the share-based partition
 is closer to the truth could only be decided by an external check.
 
-## 8. Classification of the final clusters — predictive part (`classification.ipynb`)
+## 8. Classification of the cluster labels — predictive part (`classification_holdout.ipynb`)
 
-**Task.** Predict the cluster label of the final model (7 classes) from the 14 informative features (after the same
-Yeo–Johnson transformation). The labels come from a mixture model fitted on the same features (and on all rows,
-including the later test rows), so the accuracy measures how well the cluster assignment can be **reproduced**, not
-whether it is correct.
+**Task.** Predict the cluster label of a GMM (k = 7, full covariance) from the 14 informative features (after a
+Yeo–Johnson transformation), for observations the GMM has never seen. The Kaggle data have no target column, so the
+labels are pseudo-labels: the accuracy measures how well the cluster assignment can be **reproduced** by a classifier,
+not whether it is correct.
 
-**Design.** Stratified 70 % training (68,600 rows) / 30 % test (29,400 rows) split, `random_state = 42`. Parameters
-are optimized by grid search with stratified cross-validation inside the training set (accuracy criterion): 5-fold on
-the whole training set for the Decision Tree, Logistic Regression and QDA, 3-fold on a stratified 20,000-row
-subsample for k-NN and Random Forest (then refitted on the whole training set). The test set is used once. Baselines:
-the largest class 0.167, random guessing by class frequency 0.143.
+**Why this version replaces the first one.** An earlier version of the classification fitted the Yeo–Johnson transformer
+and the GMM on all 98,000 rows before the split, so the later test rows had already influenced the labels they were
+evaluated against (data leakage). That version is discarded, and none of its numbers are used. Its figures were
+slightly different (for example QDA test accuracy 0.978, k-NN with 61 neighbours); the results below come only from the
+hold-out protocol.
 
-| Method              | Optimized parameters                            |    CV acc. | Train acc. |  Test acc. | Test balanced acc. | Test sensitivity (macro) | Test specificity (macro) | Train AUC |   Test AUC |
-| ------------------- | ----------------------------------------------- | ---------: | ---------: | ---------: | -----------------: | -----------------------: | -----------------------: | --------: | ---------: |
-| Decision Tree       | gini, `max_depth` 12, `min_samples_leaf` 1      |     0.7514 |     0.8378 |     0.7543 |             0.7529 |                   0.7529 |                   0.9589 |    0.9755 |     0.9200 |
-| k-NN                | `n_neighbors` 61, distance weights              |     0.8762 |     1.0000 |     0.9006 |             0.8961 |                   0.8961 |                   0.9833 |    1.0000 |     0.9938 |
-| Random Forest       | `max_depth` 20, `min_samples_leaf` 1, 200 trees |     0.8575 |     0.9996 |     0.8767 |             0.8751 |                   0.8751 |                   0.9793 |    1.0000 |     0.9903 |
-| Logistic Regression | `C` 10                                          |     0.7607 |     0.7612 |     0.7615 |             0.7594 |                   0.7594 |                   0.9601 |    0.9631 |     0.9636 |
-| **QDA**             | `reg_param` 0                                   | **0.9774** |     0.9795 | **0.9783** |             0.9779 |                   0.9779 |                   0.9964 |    0.9995 | **0.9995** |
+**Design.** The data are split **before anything is fitted**: stratified 70 % training (68,600 rows) / 30 % test
+(29,400 rows), `random_state = 42`. The Yeo–Johnson transformer and the GMM (k = 7, full covariance, `n_init = 5`) are
+fitted on the **training rows only**; the test labels are what the training-fitted GMM assigns to the test rows, which is the
+situation of a new observation arriving after the model was built. Clusters are renamed so that 0 is the largest
+training cluster, so **the numbering differs from section 6**. The labels of this protocol agree with the all-rows labels
+of the final model on the test rows (ARI 0.953); train and test cluster shares are almost identical (train 11.9–16.3 %,
+test 11.7–16.5 %).
+
+Parameters are optimized by grid search with stratified cross-validation inside the training set only (accuracy
+criterion): 5-fold on the whole training set for the Decision Tree, Logistic Regression and QDA, 3-fold on a stratified
+20,000-row subsample for k-NN and Random Forest (then refitted on the whole training set, 200 trees). Grids: tree
+`criterion`, `max_depth` 4–None, `min_samples_leaf` 1–50; k-NN `n_neighbors` 15–151 and `weights`; forest `max_depth` and
+`min_samples_leaf`; Logistic Regression `C`; QDA `reg_param`. The best model is selected by cross-validated accuracy,
+and the test set is used once. Baselines: largest class 0.1645, random guessing by class frequency 0.1449.
+
+| Method              | Optimized parameters                                | CV acc. | Train acc. | Test acc. | Test balanced acc. | Test sensitivity (macro) | Test specificity (macro) | Train AUC | Test AUC |
+| ------------------- | --------------------------------------------------- | ------: | ---------: | --------: | -----------------: | -----------------------: | -----------------------: | --------: | -------: |
+| Decision Tree       | gini, `max_depth` 12, `min_samples_leaf` 1          |  0.7500 |     0.8401 |    0.7588 |             0.7580 |                   0.7580 |                   0.9596 |    0.9759 |   0.9232 |
+| Logistic Regression | `C` 0.1                                             |  0.7598 |     0.7605 |    0.7610 |             0.7599 |                   0.7599 |                   0.9601 |    0.9632 |   0.9627 |
+| Random Forest       | `max_depth` 20, `min_samples_leaf` 1, 200 trees     |  0.8553 |     0.9997 |    0.8784 |             0.8771 |                   0.8771 |                   0.9796 |    1.0000 |   0.9904 |
+| k-NN                | `n_neighbors` 31, distance weights                  |  0.8824 |     1.0000 |    0.8998 |             0.8958 |                   0.8958 |                   0.9832 |    1.0000 |   0.9935 |
+| **QDA**             | `reg_param` 0                                       | **0.9793** |  0.9819 | **0.9794** |        0.9790 |                   0.9790 |                   0.9965 |    0.9995 | **0.9995** |
 
 (The macro sensitivity equals the balanced accuracy by definition. The k-NN training accuracy and AUC of 1.000 are
-trivial, because with distance weights every training point is its own nearest neighbour.)
+trivial, because with distance weights every training point is its own nearest neighbour. Fit times: QDA 0.02 s,
+k-NN 0.001 s, Logistic Regression 0.24 s, Decision Tree 0.62 s, Random Forest 26 s.)
 
-- **All methods are far above the baseline.** QDA is clearly the best (selected by the cross-validated accuracy, not by
+- **All methods are far above the baselines.** QDA is clearly the best (selected by the cross-validated accuracy, not by
   the test result). This is expected: the labels were created by a Gaussian mixture with full covariance, whose
   decision boundaries are quadratic, and QDA has the same form. Trees (axis-parallel splits) and the linear model
-  approximate such boundaries badly.
-- **Overfitting.** QDA and Logistic Regression have almost equal training and test accuracy (Logistic Regression is too
-  simple); the Decision Tree (8-point gap), the Random Forest and k-NN memorize the training set.
-- **Caveats of the optimization.** The best k-NN value lies at the edge of the grid (and `min_samples_leaf = 1` for the
-  tree and the forest), and k-NN and the forest were tuned on a subsample (which is why their CV scores are lower than
-  their test scores). Neither caveat can change the ranking, because the gap to QDA is 8–22 points.
+  approximate such boundaries badly. The task is therefore partly circular: a high QDA score says that the GMM rule can be
+  reproduced, not that the clusters are real.
+- **Overfitting.** QDA (train 0.982, test 0.979) and Logistic Regression (0.761 / 0.761) have almost equal training and
+  test accuracy; Logistic Regression is too simple. The Decision Tree (8-point gap), the Random Forest and k-NN memorize
+  the training set.
+- **Caveats of the optimization.** k-NN and the forest were tuned on a subsample, which is why their CV scores are
+  lower than their test scores. The grids were widened compared with the first version so that no
+  best value lies on a grid edge, except `min_samples_leaf = 1` for the tree and the forest, which is the lowest value
+  tried. These caveats cannot change the ranking, because the gap between QDA and the next method is about 8 points.
 
-**Best model (QDA), test set, per cluster:**
+**Best model (QDA), test set, per cluster** (training-based numbering):
 
 | Cluster | Support | Sensitivity | Specificity | Precision |    AUC |
 | ------: | ------: | ----------: | ----------: | --------: | -----: |
-|       0 |   4,921 |      0.9752 |      0.9942 |    0.9715 | 0.9992 |
-|       1 |   4,751 |      0.9872 |      0.9963 |    0.9810 | 0.9997 |
-|       2 |   4,694 |      0.9802 |      0.9966 |    0.9819 | 0.9995 |
-|       3 |   4,075 |      0.9877 |      0.9967 |    0.9798 | 0.9997 |
-|       4 |   3,752 |      0.9448 |      0.9963 |    0.9739 | 0.9986 |
-|       5 |   3,724 |      0.9946 |      0.9968 |    0.9783 | 0.9999 |
-|       6 |   3,483 |      0.9753 |      0.9976 |    0.9821 | 0.9997 |
+|       0 |   4,837 |      0.9797 |      0.9947 |    0.9733 | 0.9994 |
+|       1 |   4,745 |      0.9846 |      0.9959 |    0.9790 | 0.9996 |
+|       2 |   4,716 |      0.9801 |      0.9968 |    0.9832 | 0.9995 |
+|       3 |   4,129 |      0.9855 |      0.9967 |    0.9798 | 0.9997 |
+|       4 |   3,778 |      0.9942 |      0.9980 |    0.9869 | 0.9999 |
+|       5 |   3,766 |      0.9522 |      0.9954 |    0.9684 | 0.9983 |
+|       6 |   3,429 |      0.9767 |      0.9982 |    0.9862 | 0.9997 |
 
-The weakest cluster is cluster 4 (the least distinct one in the clustering), the strongest is cluster 5 (the most
-distinct one).
+The weakest cluster is cluster 5 (sensitivity 0.952) and the strongest is cluster 4 (0.994). Because the clusters are
+renumbered by training size, they cannot be matched to the cluster numbers of section 6 by index.
 
 **Where the errors are.** The accuracy of the QDA by the confidence of the mixture model that produced the label:
-81.4 % for a posterior ≤ 0.5 (7.5 % of the test rows), 92.5 % for 0.5–0.6, at least 99.4 % above 0.6 and 100 % above
-0.8. The disagreements are concentrated among uncertain GMM assignments. This pattern does not establish
-the only cause of classifier errors or correctness against real labels.
 
-**Selective prediction (the classifier's own maximum probability as a confidence score, test set).**
+| Max posterior of the GMM | Classifier accuracy | Share of test rows |
+| ------------------------ | ------------------: | -----------------: |
+| 0.0–0.5                  |              0.8197 |              7.5 % |
+| 0.5–0.6                  |              0.9298 |              9.4 % |
+| 0.6–0.7                  |              0.9958 |              9.6 % |
+| 0.7–0.8                  |              0.9997 |             10.9 % |
+| 0.8–1.0                  |              1.0000 |             62.5 % |
+
+The disagreements are concentrated among assignments where the mixture model itself was uncertain. This pattern does
+not establish the only cause of classifier errors, nor correctness against real labels.
+
+**Selective prediction** (the classifier's own maximum probability as a confidence score, test set):
 
 | Threshold | Coverage (handled automatically) | Accuracy on accepted | Sent to manual review |
 | --------: | -------------------------------: | -------------------: | --------------------: |
-|      0.00 |                          100.0 % |              97.83 % |                 0.0 % |
-|      0.50 |                           95.0 % |              98.94 % |                 5.0 % |
-|      0.60 |                           87.0 % |              99.85 % |                13.0 % |
-|      0.70 |                           78.6 % |              99.99 % |                21.4 % |
-|      0.80 |                           69.1 % |             100.00 % |                30.9 % |
-|      0.90 |                           56.3 % |             100.00 % |                43.7 % |
-|      0.95 |                           45.5 % |             100.00 % |                54.5 % |
+|      0.00 |                          100.0 % |              97.94 % |                 0.0 % |
+|      0.50 |                           94.9 % |              99.03 % |                 5.1 % |
+|      0.60 |                           87.0 % |              99.94 % |                13.0 % |
+|      0.70 |                           78.9 % |             100.00 % |                21.1 % |
+|      0.80 |                           69.3 % |             100.00 % |                30.7 % |
+|      0.90 |                           56.2 % |             100.00 % |                43.8 % |
+|      0.95 |                           45.3 % |             100.00 % |                54.7 % |
 
 This is the table from which the hypothetical economic indicator is derived: with a threshold of 0.6, 10,000 new
 observations leave about 1,300 manual reviews, so the saving is about `8,700 × cost of one manual review` (the cost is
-an assumption, because the data are synthetic).
+an assumption, because the data are synthetic). The accuracy here is agreement with the GMM labels.
 
-**Feature importance in the Random Forest:** `f_09` 0.145, `f_12` 0.114, `f_07` 0.104, `f_08` 0.101, `f_10` 0.096,
-`f_11` 0.071, `f_13` 0.061, then the continuous features 0.034–0.054. The order of the seven integer features is the
-same as the η² order in section 2.
+**Feature importance in the Random Forest:** `f_09` 0.145, `f_12` 0.115, `f_08` 0.103, `f_07` 0.103, `f_10` 0.095,
+`f_11` 0.070, `f_13` 0.060, then the continuous features 0.035–0.054 (`f_23` highest). The seven integer features are the
+most important, in almost the same order as the η² order in section 2 (only `f_07` and `f_08` swap, and they are tied).
 
 ---
 
@@ -463,8 +491,9 @@ same as the η² order in section 2.
 4. K-Means is the most reproducible algorithm in the k = 8 comparison but finds a different partition than the
    probabilistic models (ARI 0.23–0.31 with the final model and the GMM); GMM and BGMM agree (ARI 0.62–0.93).
    Hierarchical clustering on a sample did not find a useful structure and mainly isolates extreme observations.
-5. The cluster labels can be reproduced by a classifier with a test accuracy of 0.978 (QDA, AUC 0.9995); the errors
-   lie in the overlap region. This measures reproducibility, not correctness.
+5. The cluster labels can be reproduced for unseen rows by a classifier with a test accuracy of 0.979 (QDA, AUC 0.9995,
+   leakage-free hold-out protocol); the errors lie in the overlap region. This measures reproducibility, not
+   correctness, and the high QDA score is partly expected because the labels come from a Gaussian mixture.
 6. The external Kaggle check is complete: Public ARI 0.58692 and Private ARI 0.58523,
    transcribed from the user-provided screenshot. This shows partial agreement with the hidden
    labels; it does not establish the best method or k. QDA accuracy is not an external clustering score.
