@@ -389,7 +389,7 @@ evaluated against (data leakage). That version is discarded, and none of its num
 slightly different (for example QDA test accuracy 0.978, k-NN with 61 neighbours); the results below come only from the
 hold-out protocol.
 
-**Design.** The data are split **before anything is fitted**: stratified 70 % training (68,600 rows) / 30 % test
+**Design.** The data are split **before anything is fitted**: random 70 % training (68,600 rows) / 30 % test
 (29,400 rows), `random_state = 42`. The Yeo–Johnson transformer and the GMM (k = 7, full covariance, `n_init = 5`) are
 fitted on the **training rows only**; the test labels are what the training-fitted GMM assigns to the test rows, which is the
 situation of a new observation arriving after the model was built. Clusters are renamed so that 0 is the largest

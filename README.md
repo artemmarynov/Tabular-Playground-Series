@@ -176,7 +176,7 @@ rules. The clusters are best understood as **overlapping operating regimes**, no
 
 ### Predictive part: classification of the cluster labels (hold-out protocol)
 
-**Protocol.** The data are split **before anything is fitted**: stratified 70 % training (68,600 rows) / 30 % test (29,400
+**Protocol.** The data are split **before anything is fitted**: random 70 % training (68,600 rows) / 30 % test (29,400
 rows), `random_state = 42`. The Yeo–Johnson transformer and the GMM (k = 7, full covariance, `n_init = 5`) are fitted **on the
 training rows only**. The test rows never influence the transformer, the mixture model or the classifiers. Their labels are
 what the training-fitted GMM assigns to them, which is the situation of a **new observation** arriving after the model was
